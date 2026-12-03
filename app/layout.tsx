@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { UserRound } from 'lucide-react';
 import { getAuthUser } from './auth/server';
 import { gotMocUrl } from './catalog';
+import { Notifications } from './notifications';
 import { SiteNav } from './site-nav';
 import '@fontsource-variable/playfair-display';
 import '@fontsource-variable/playfair-display/wght-italic.css';
@@ -33,13 +34,16 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
               <img src="/got-moc/bieu-tuong.webp" alt="" width={24} height={24} />
               <span>The Gu</span>
             </Link>
-            <Link className="header-account" href="/dang-nhap" aria-label={user ? 'Tài khoản' : undefined}>
-              {user ? (
-                <span className="header-avatar" aria-hidden="true">
-                  {avatarInitial?.toLocaleUpperCase('vi') ?? <UserRound size={16} strokeWidth={1.65} />}
-                </span>
-              ) : 'Đăng nhập'}
-            </Link>
+            <div className="header-actions">
+              <Notifications quizInviteId={user?.quizInviteId} />
+              <Link className="header-account" href="/dang-nhap" aria-label={user ? 'Tài khoản' : undefined}>
+                {user ? (
+                  <span className="header-avatar" aria-hidden="true">
+                    {avatarInitial?.toLocaleUpperCase('vi') ?? <UserRound size={16} strokeWidth={1.65} />}
+                  </span>
+                ) : 'Đăng nhập'}
+              </Link>
+            </div>
           </div>
         </header>
         <SiteNav />

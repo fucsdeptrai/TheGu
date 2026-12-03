@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Check, Sparkles } from 'lucide-react';
 import { shoes, shoeLink, type Shoe } from '../catalog';
 import { ShoePicker } from '../shoe-picker';
-import { bodies, categories, layerImage, pieces, scenes, type Body, type Category, type Scene } from './wardrobe';
+import { bodies, categories, fittedShoeLayer, layerImage, pieces, scenes, type Body, type Category, type Scene } from './wardrobe';
 
 const views = [
   { name: 'Ngang trái', angle: -90 },
@@ -27,18 +27,13 @@ export function Studio() {
     top: 'ao-so-mi', bottom: 'vay-dai', accessory: null,
   });
   const wearsAoDai = clothes.top === 'ao-dai';
-  const layers = [
-    wearsAoDai ? 'ao-dai' : 'body', selectedShoe.id, clothes.bottom,
-    wearsAoDai ? null : clothes.top, clothes.accessory,
-  ]
+  const layers = [clothes.bottom, wearsAoDai ? null : clothes.top, clothes.accessory]
     .filter((item): item is string => item !== null);
   const options = category === 'shoe' ? [] : pieces[category].map(item => ({
     ...item,
     image: layerImage(body, item.id, 'thumbnailAngle' in item ? item.thumbnailAngle : 0),
   }));
-  const hasWardrobeImages = category === 'shoe'
-    ? !!layerImage(body, selectedShoe.id)
-    : options.some(item => item.image);
+  const hasWardrobeImages = category === 'shoe' || options.some(item => item.image);
 
   function selectPiece(category: Exclude<Category, 'shoe'>, id: string) {
     setClothes(current => {
@@ -53,7 +48,7 @@ export function Studio() {
 
   return (
     <div className="workbench">
-      <AngleViewer body={body} scene={scene} layers={layers} />
+      <AngleViewer body={body} scene={scene} layers={layers} shoe={selectedShoe} wearsAoDai={wearsAoDai} />
       <aside className="workbench-side" aria-label="Tủ phối">
         <section className="panel">
           <h2>Người mẫu và khung cảnh</h2>
@@ -114,10 +109,13 @@ export function Studio() {
   );
 }
 
-function AngleViewer({ body, scene, layers }: { body: Body; scene: Scene; layers: string[] }) {
+function AngleViewer({ body, scene, layers, shoe, wearsAoDai }: {
+  body: Body; scene: Scene; layers: string[]; shoe: Shoe; wearsAoDai: boolean;
+}) {
   const [index, setIndex] = useState(2);
   const view = views[index];
-  const viewStatus = layerImage(body, layers[0], view.angle) ? '' : ' · Chưa có ảnh';
+  const base = wearsAoDai ? 'ao-dai' : 'body';
+  const viewStatus = layerImage(body, base, view.angle) ? '' : ' · Chưa có ảnh';
   const angle = useRef(0);
   const rack = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -171,17 +169,24 @@ function AngleViewer({ body, scene, layers }: { body: Body; scene: Scene; layers
   return (
     <section className="angle-preview" aria-label="Xem bản phối theo góc">
       <div className="angle-stage" ref={stage} style={{ backgroundImage: `url(${scene.image.src})` }}>
-        {views.map((frame, i) => (
-          <div className="angle-frame" key={frame.angle} hidden={i !== index} data-angle={frame.angle}
-            data-has-body={!!layerImage(body, layers[0], frame.angle)}>
-            {layers.map((item, layerIndex) => {
-              const image = layerImage(body, item, frame.angle);
-              if (!image) return null;
-              return <img key={item} src={image.src} data-mirrored={image.mirrored || undefined}
-                alt={layerIndex === 0 ? `Người mẫu trong bản phối · ${frame.name.toLowerCase()}` : ''} />;
-            })}
-          </div>
-        ))}
+        {views.map((frame, i) => {
+          const model = layerImage(body, base, frame.angle);
+          const fittedShoe = fittedShoeLayer(body, shoe.id, frame.angle, wearsAoDai);
+          return (
+            <div className="angle-frame" key={frame.angle} hidden={i !== index} data-angle={frame.angle}
+              data-has-body={!!model}>
+              {model && <>
+                <img src={model.src} data-fitted-base data-mirrored={model.mirrored || undefined}
+                  alt={`Người mẫu mang guốc ${shoe.name} · ${frame.name.toLowerCase()}`} />
+                <img src={fittedShoe.src} data-mirrored={fittedShoe.mirrored || undefined} alt="" />
+              </>}
+              {layers.map(item => {
+                const image = layerImage(body, item, frame.angle);
+                return image && <img key={item} src={image.src} data-mirrored={image.mirrored || undefined} alt="" />;
+              })}
+            </div>
+          );
+        })}
       </div>
       <div className="angle-controls">
         <span className="angle-readout" aria-hidden="true">{view.name} · {view.angle}°{viewStatus}</span>

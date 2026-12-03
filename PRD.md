@@ -12,7 +12,7 @@ Người trẻ thích phối đồ nhưng khó hình dung guốc mộc sẽ hợ
 
 The Gu là website cộng đồng cùng tổ chức với Gót Mộc. Trang chủ mở vào **feed**, có bài phối mẫu do đội Gót Mộc đăng và nút **Phối gu** dẫn thẳng vào trình phối 2D. Tên đôi guốc trên mỗi bài dẫn đến đúng trang sản phẩm trên website thương hiệu. [Danh mục sản phẩm Gót Mộc](/Users/hongphuc/workspace/GotMoc/got-moc/data/website/noi-dung-index.md:155)
 
-Người dùng tạo bản phối theo hai cách. Trong **phối đồ 2D**, họ chọn cảnh, vóc dáng người mẫu, trang phục, phụ kiện và guốc. Cùng một bộ đồ tự căn lại khi người dùng đổi vóc dáng hoặc góc nhìn. Trong **thử guốc AI**, họ tải ảnh toàn thân của mình lên, chọn một mẫu guốc và xem ảnh sau khi thay guốc. Cả hai luồng đều đưa người dùng đến bước xem lại và đăng bản phối.
+Người dùng tạo bản phối theo hai cách. Trong **phối đồ 2D**, họ chọn cảnh, vóc dáng người mẫu, trang phục, phụ kiện và guốc. Cùng một bộ đồ tự căn lại khi người dùng đổi vóc dáng hoặc góc nhìn. Trong **thử guốc AI**, họ chọn ảnh toàn thân từ thiết bị hoặc chụp trực tiếp, rồi tạo năm ảnh xem trước, mỗi ảnh thử một mẫu guốc. Cả hai luồng đều đưa người dùng đến bước xem lại và đăng bản phối.
 
 ## Câu chuyện người dùng
 
@@ -28,8 +28,8 @@ Người dùng tạo bản phối theo hai cách. Trong **phối đồ 2D**, h�
 
 6. Là thành viên, tôi muốn biết cách chọn ảnh thấy rõ hai bàn chân để có kết quả thử guốc dễ nhìn.
 7. Là thành viên, tôi muốn được hướng dẫn chọn ảnh khác khi ảnh có nhiều người, chân bị che hoặc chân nằm ngoài khung.
-8. Là thành viên, tôi muốn thử đúng mẫu guốc mình chọn và giữ nguyên khuôn mặt, trang phục cùng phần ảnh bên ngoài vùng chân.
-9. Là thành viên, tôi muốn biết vùng ảnh nào sẽ được gửi cho dịch vụ AI và xem kết quả riêng trước khi quyết định đăng.
+8. Là thành viên, tôi muốn thử đủ năm mẫu guốc trên cùng một ảnh và giữ nguyên khuôn mặt, trang phục cùng phần ảnh bên ngoài vùng chân.
+9. Là thành viên, tôi muốn biết toàn bộ ảnh sẽ được gửi cho Codex khi bấm tạo và xem kết quả riêng trước khi quyết định đăng.
 10. Là thành viên, tôi muốn biết khi nào hết lượt hoặc xử lý gặp lỗi để quyết định thử lại sau hay tiếp tục phối 2D.
 
 ### Đăng bài và tương tác

@@ -6,6 +6,7 @@
     "dev": "next dev --hostname 127.0.0.1",
     "build": "next build",
     "start": "next start --hostname 127.0.0.1",
+    "try-on:worker": "node --env-file-if-exists=.env.local scripts/try-on-worker.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -16,7 +17,8 @@
     "lucide-react": "0.475.0",
     "next": "16.4.6",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

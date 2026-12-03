@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type PointerEvent } from 'react';
-import { Heart, MessageCircle, X } from 'lucide-react';
+import Link from 'next/link';
+import { ChevronDown, Grid2X2, Heart, ListFilter, Maximize2, MessageCircle, Rows2, X } from 'lucide-react';
 import { collections, gotMocProfileUrl, samplePosts, shoeLink } from './catalog';
 
 type Filter = 'Tất cả' | (typeof collections)[number];
@@ -11,31 +12,83 @@ const formatDate = new Intl.DateTimeFormat('vi-VN', { day: 'numeric', month: 'sh
 
 export function CommunityFeed() {
   const [filter, setFilter] = useState<Filter>('Tất cả');
+  const [view, setView] = useState<'list' | 'grid'>('list');
+  const [selectedPost, setSelectedPost] = useState<Post | null>(null);
   const [likes, setLikes] = useState<Record<string, boolean>>({});
   const [comments, setComments] = useState<Record<string, string[]>>({});
+  const preview = useRef<HTMLDialogElement>(null);
+  const previewTrigger = useRef<HTMLButtonElement>(null);
   const posts = samplePosts.filter(post => filter === 'Tất cả' || post.shoe.collection === filter);
 
+  useEffect(() => {
+    if (selectedPost) preview.current?.showModal();
+  }, [selectedPost]);
+
+  function renderPost(post: Post) {
+    return (
+      <PostCard
+        key={post.id}
+        post={post}
+        liked={Boolean(likes[post.id])}
+        comments={comments[post.id] ?? []}
+        onLike={() => setLikes(current => ({ ...current, [post.id]: !current[post.id] }))}
+        onComment={text => setComments(current => ({ ...current, [post.id]: [...(current[post.id] ?? []), text] }))}
+      />
+    );
+  }
+
   return (
-    <section className="feed" aria-label="Bản phối cộng đồng">
-      <div className="filters feed-filters" role="group" aria-label="Lọc theo bộ sưu tập">
-        {filters.map(item => (
-          <button key={item} type="button" aria-pressed={filter === item} onClick={() => setFilter(item)}>
-            {item}
+    <section className="feed" data-view={view} aria-label="Bản phối cộng đồng">
+      <header className="feed-heading">
+        <h1>Khám <em>phá</em></h1>
+        <div className="feed-filter">
+          <ListFilter size={16} aria-hidden="true" />
+          <select aria-label="Lọc theo bộ sưu tập" value={filter} onChange={event => setFilter(event.currentTarget.value as Filter)}>
+            {filters.map(item => <option key={item} value={item}>{item === 'Tất cả' ? 'Tất cả bộ sưu tập' : item}</option>)}
+          </select>
+          <ChevronDown size={15} aria-hidden="true" />
+        </div>
+        <Link className="button" href="/phoi-gu">Bắt đầu phối</Link>
+        <div className="feed-views" role="group" aria-label="Cách hiển thị">
+          <button type="button" aria-label="Danh sách" title="Danh sách" aria-pressed={view === 'list'} onClick={() => setView('list')}>
+            <Rows2 size={19} aria-hidden="true" />
           </button>
-        ))}
-      </div>
-      <div className="feed-grid">
-        {posts.map(post => (
-          <PostCard
-            key={post.id}
-            post={post}
-            liked={Boolean(likes[post.id])}
-            comments={comments[post.id] ?? []}
-            onLike={() => setLikes(current => ({ ...current, [post.id]: !current[post.id] }))}
-            onComment={text => setComments(current => ({ ...current, [post.id]: [...(current[post.id] ?? []), text] }))}
-          />
-        ))}
-      </div>
+          <button type="button" aria-label="Lưới ảnh" title="Lưới ảnh" aria-pressed={view === 'grid'} onClick={() => setView('grid')}>
+            <Grid2X2 size={19} aria-hidden="true" />
+          </button>
+        </div>
+      </header>
+      {view === 'list' ? (
+        <div className="feed-grid">{posts.map(renderPost)}</div>
+      ) : (
+        <>
+          <div className="feed-gallery">
+            {posts.map(post => (
+              <button key={post.id} type="button" className="gallery-tile" aria-haspopup="dialog" onClick={event => {
+                previewTrigger.current = event.currentTarget;
+                setSelectedPost(post);
+              }}>
+                <img src={post.image} alt={post.alt} loading={post === posts[0] ? 'eager' : 'lazy'} />
+                <span><Maximize2 size={16} aria-hidden="true" /></span>
+              </button>
+            ))}
+          </div>
+          {selectedPost && (
+            <dialog ref={preview} className="post-preview" aria-label={selectedPost.title} onClose={event => {
+              if (event.target !== event.currentTarget) return;
+              setSelectedPost(null);
+              previewTrigger.current?.focus({ preventScroll: true });
+            }}>
+              <div className="post-preview-toolbar">
+                <button type="button" className="dialog-close" aria-label="Đóng bài viết" onClick={() => preview.current?.close()}>
+                  <X size={23} strokeWidth={1.65} aria-hidden="true" />
+                </button>
+              </div>
+              {renderPost(selectedPost)}
+            </dialog>
+          )}
+        </>
+      )}
     </section>
   );
 }

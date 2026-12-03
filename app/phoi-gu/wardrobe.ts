@@ -1,4 +1,5 @@
 import type { StaticImageData } from 'next/image';
+import type { ShoeId } from '../catalog';
 import hospital from '../../data/wardrobe/inventory/benh-vien.webp';
 import office from '../../data/wardrobe/inventory/cong-so.webp';
 import fullBody from '../../data/wardrobe/inventory/dang-day-dan-0.webp';
@@ -109,4 +110,12 @@ export function layerImage(body: Body, item: string, angle = 0) {
 
   const side = symmetricSideLayers[body][item]?.[Math.abs(angle)];
   return side ? { src: side.src, mirrored: angle < 0 } : undefined;
+}
+
+export function fittedShoeLayer(body: Body, shoe: ShoeId, angle: number, wearsAoDai: boolean) {
+  const outfit = wearsAoDai ? '-ao-dai' : '';
+  return {
+    src: `/wardrobe/fitted-shoes/${body}/${shoe}-${Math.abs(angle)}${outfit}.webp`,
+    mirrored: angle < 0,
+  };
 }

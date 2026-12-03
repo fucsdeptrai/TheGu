@@ -1,7 +1,9 @@
 'use server';
 
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getAuthConfig } from '../auth/config';
+import { googleSignInCookiePath, googleSignInStartedCookie } from '../auth/quiz-invite';
 import { createAuthClient } from '../auth/server';
 
 export async function continueWithGoogle() {
@@ -15,6 +17,13 @@ export async function continueWithGoogle() {
   });
 
   if (error || !data.url) redirect('/dang-nhap?loi=google');
+
+  (await cookies()).set(googleSignInStartedCookie, String(Date.now()), {
+    ...config.cookieOptions,
+    path: googleSignInCookiePath,
+    sameSite: 'lax',
+    maxAge: 30 * 60,
+  });
   redirect(data.url);
 }
 

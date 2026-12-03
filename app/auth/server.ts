@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import { cache } from 'react';
 import { getAuthConfig } from './config';
+import { quizInviteCookie } from './quiz-invite';
 
 export async function createAuthClient() {
   const config = getAuthConfig();
@@ -33,5 +34,9 @@ export const getAuthUser = cache(async () => {
   if (!claims?.sub) return null;
 
   const name = claims.user_metadata?.full_name;
-  return { email: claims.email, name: typeof name === 'string' ? name : undefined };
+  return {
+    email: claims.email,
+    name: typeof name === 'string' ? name : undefined,
+    quizInviteId: cookieStore.has(quizInviteCookie(claims.sub)) ? claims.sub : undefined,
+  };
 });
