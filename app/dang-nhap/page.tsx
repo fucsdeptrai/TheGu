@@ -1,0 +1,44 @@
+import type { Metadata } from 'next';
+import { getAuthConfig } from '../auth/config';
+import { getAuthUser } from '../auth/server';
+import { continueWithGoogle, signOut } from './actions';
+
+export const metadata: Metadata = { title: 'Tài khoản' };
+
+export default async function AccountPage({ searchParams }: { searchParams: Promise<{ loi?: string }> }) {
+  const [user, { loi }] = await Promise.all([getAuthUser(), searchParams]);
+  const configured = Boolean(getAuthConfig());
+
+  return (
+    <div className="wrap subpage account-page">
+      <div className="account-layout">
+        <div className="account-photo">
+          <img src="/got-moc/hero-chi-tiet.webp" alt="Cận cảnh guốc mộc Wabi và quai hoa sen" />
+        </div>
+        <section className="panel account-panel" aria-labelledby="account-heading">
+          <img src="/got-moc/bieu-tuong.webp" alt="" width={46} height={46} />
+          <h1 id="account-heading">{user ? 'Tài khoản của bạn' : 'Đăng nhập'}</h1>
+          {user ? (
+            <>
+              {user.name && <p className="account-name">{user.name}</p>}
+              {user.email && <p className="panel-note">{user.email}</p>}
+              {loi === 'dang-xuat' && <p className="feedback" role="alert">Đăng xuất chưa thành công. Bạn có thể thử lại.</p>}
+              <form action={signOut}><button type="submit" className="button button-secondary">Đăng xuất</button></form>
+            </>
+          ) : (
+            <>
+              <p>Dùng tài khoản Google để đăng nhập hoặc tạo tài khoản The Gu.</p>
+              <form action={continueWithGoogle}>
+                <button className="google-button" type="submit" disabled={!configured}>
+                  <img src="/got-moc/google.svg" alt="" width={18} height={18} /> Tiếp tục với Google
+                </button>
+              </form>
+              {!configured && <p className="panel-note">Đăng nhập Google đang chờ cấu hình trên môi trường này.</p>}
+              {configured && loi && <p className="feedback" role="alert">Đăng nhập Google chưa hoàn tất. Bạn có thể thử lại.</p>}
+            </>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

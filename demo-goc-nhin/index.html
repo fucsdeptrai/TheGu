@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Thử góc nhìn · The Gu</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: system-ui, sans-serif;
+      color: #18292d;
+      background: #f6f5ef;
+    }
+
+    body {
+      min-width: 0;
+      margin: 0;
+    }
+
+    main {
+      width: min(calc(100% - 2rem), 430px);
+      margin-inline: auto;
+      padding-block: clamp(1rem, 4vh, 2.5rem);
+    }
+
+    header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: .25rem 1rem;
+      margin-bottom: .9rem;
+    }
+
+    h1 {
+      margin: 0;
+      font-family: Georgia, serif;
+      font-size: clamp(1.6rem, 5vw, 2.25rem);
+      font-weight: 500;
+      letter-spacing: -.035em;
+    }
+
+    .brand {
+      color: #506367;
+      font-size: .78rem;
+    }
+
+    .stage {
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      width: min(100%, calc(100svh * .48));
+      min-width: min(100%, 255px);
+      aspect-ratio: 2 / 3;
+      margin-inline: auto;
+      border-radius: 4px;
+      background: #e2ecec;
+    }
+
+    .frame {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .readout {
+      position: absolute;
+      left: .75rem;
+      bottom: .75rem;
+      padding: .38rem .66rem;
+      border-radius: 2px;
+      background: #f6f5ef;
+      color: #18292d;
+      font-size: .75rem;
+      font-weight: 650;
+    }
+
+    .controls {
+      display: grid;
+      justify-items: center;
+      gap: .24rem;
+      padding: .6rem .9rem .65rem;
+      margin-top: .75rem;
+      border: 1px solid #d7dddb;
+      border-radius: .75rem;
+      background: #fffdf8;
+    }
+
+    .rack {
+      position: relative;
+      width: min(100%, 300px);
+      height: 44px;
+      border-radius: 6px;
+      cursor: grab;
+      touch-action: pan-y;
+      user-select: none;
+    }
+
+    .rack:active {
+      cursor: grabbing;
+    }
+
+    .rack:focus-visible {
+      outline: 2px solid #1d5867;
+      outline-offset: 2px;
+    }
+
+    .rack-window {
+      position: absolute;
+      inset: 5px 0;
+      overflow: hidden;
+      border: 1px solid #c2cdc5;
+      border-radius: 6px;
+      background: #e4eae4;
+      pointer-events: none;
+    }
+
+    .rack-teeth {
+      position: absolute;
+      inset: 3px -80px;
+      background:
+        repeating-linear-gradient(90deg, #406557 0 9px, transparent 9px 14px) top / 100% 6px no-repeat,
+        repeating-linear-gradient(90deg, #53786a 0 1px, #264944 1px 14px) bottom / 100% calc(100% - 6px) no-repeat;
+      transform: translateX(var(--rack-offset, 0px));
+    }
+
+    .rack-teeth::after {
+      content: "";
+      position: absolute;
+      top: 9px;
+      bottom: 4px;
+      left: calc(50% - 1px);
+      width: 2px;
+      border-radius: 2px;
+      background: #e6d7ad;
+    }
+
+    .rack::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: calc(50% - 5px);
+      border-inline: 5px solid transparent;
+      border-top: 7px solid #9e7434;
+      pointer-events: none;
+    }
+
+    .rack-hint {
+      margin: 0;
+      color: #506367;
+      font-size: .76rem;
+    }
+
+    .note {
+      margin: .65rem 0 0;
+      color: #506367;
+      font-size: .75rem;
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Thử góc nhìn</h1>
+      <span class="brand">The Gu</span>
+    </header>
+
+    <div class="stage">
+      <img class="frame" src="images/ngang-trai.jpg" alt="Người mẫu nhìn ngang từ trái" data-angle="Ngang trái · −90°" hidden>
+      <img class="frame" src="images/cheo-trai.jpg" alt="Người mẫu nhìn chéo từ trái" data-angle="Chéo trái · −45°" hidden>
+      <img class="frame" src="images/chinh-dien.png" alt="Người mẫu nhìn chính diện" data-angle="Chính diện · 0°">
+      <img class="frame" src="images/cheo-phai.jpg" alt="Người mẫu nhìn chéo từ phải" data-angle="Chéo phải · +45°" hidden>
+      <img class="frame" src="images/ngang-phai.jpg" alt="Người mẫu nhìn ngang từ phải" data-angle="Ngang phải · +90°" hidden>
+      <span class="readout" id="readout" aria-hidden="true">Chính diện · 0°</span>
+    </div>
+
+    <div class="controls">
+      <div class="rack" id="angle-rack" role="slider" tabindex="0" aria-label="Đổi góc nhìn" aria-describedby="rack-hint"
+        aria-valuemin="-90" aria-valuemax="90" aria-valuenow="0" aria-valuetext="Chính diện · 0°">
+        <span class="rack-window" aria-hidden="true"><span class="rack-teeth"></span></span>
+      </div>
+      <p class="rack-hint" id="rack-hint">Kéo thanh răng sang trái hoặc phải</p>
+    </div>
+    <p class="note">Ảnh chính diện là ảnh gốc. Bốn góc bên được dựng bằng AI.</p>
+  </main>
+
+  <script>
+    const frames = [...document.querySelectorAll('.frame')];
+    const rack = document.querySelector('#angle-rack');
+    const readout = document.querySelector('#readout');
+    const step = 45;
+    const pixelsPerStep = 36;
+    const firstAngle = -90;
+    const lastAngle = firstAngle + (frames.length - 1) * step;
+    let angle = 0;
+    let activeFrame = 2;
+    let drag = null;
+
+    function setAngle(value) {
+      angle = Math.max(firstAngle, Math.min(lastAngle, value));
+      rack.style.setProperty('--rack-offset', `${angle / step * pixelsPerStep}px`);
+
+      const index = Math.round((angle - firstAngle) / step);
+      if (index === activeFrame) return;
+
+      frames[activeFrame].hidden = true;
+      const selected = frames[index];
+      selected.hidden = false;
+      activeFrame = index;
+      readout.textContent = selected.dataset.angle;
+      rack.setAttribute('aria-valuenow', firstAngle + index * step);
+      rack.setAttribute('aria-valuetext', selected.dataset.angle);
+    }
+
+    rack.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || event.button !== 0 || drag) return;
+      rack.setPointerCapture(event.pointerId);
+      drag = { id: event.pointerId, x: event.clientX };
+    });
+
+    rack.addEventListener('pointermove', event => {
+      if (drag?.id !== event.pointerId) return;
+      const distance = event.clientX - drag.x;
+      drag.x = event.clientX;
+      setAngle(angle + distance / pixelsPerStep * step);
+    });
+
+    function stopDragging(event) {
+      if (drag?.id !== event.pointerId) return;
+      drag = null;
+      setAngle(firstAngle + activeFrame * step);
+    }
+
+    rack.addEventListener('pointerup', stopDragging);
+    rack.addEventListener('pointercancel', stopDragging);
+    rack.addEventListener('lostpointercapture', stopDragging);
+
+    rack.addEventListener('keydown', event => {
+      const selectedAngle = firstAngle + activeFrame * step;
+      const keyAngles = {
+        ArrowLeft: selectedAngle - step,
+        ArrowDown: selectedAngle - step,
+        ArrowRight: selectedAngle + step,
+        ArrowUp: selectedAngle + step,
+        Home: firstAngle,
+        End: lastAngle
+      };
+      if (!Object.hasOwn(keyAngles, event.key)) return;
+      event.preventDefault();
+      setAngle(keyAngles[event.key]);
+    });
+
+    for (const frame of frames) frame.decode().catch(() => {});
+  </script>
+</body>
+</html>

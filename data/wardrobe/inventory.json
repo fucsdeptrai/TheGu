@@ -1,0 +1,24 @@
+{
+  "top": [
+    { "id": "so-mi-kem", "name": "Sơ mi kem", "photo": "photos/so-mi-kem.jpg", "source": "https://www.pexels.com/photo/a-hand-holding-a-hanger-with-white-polo-long-sleeves-11674381/" },
+    { "id": "ao-khoac-denim", "name": "Áo khoác denim xanh", "photo": "photos/ao-khoac-denim.jpg", "source": "https://www.pexels.com/photo/blue-denim-jacket-hanging-on-the-wall-13662420/" },
+    { "id": "ao-hai-day-nau", "name": "Áo hai dây nâu đất", "photo": "photos/ao-hai-day-nau.jpg", "source": "https://www.pexels.com/photo/portrait-of-a-woman-in-brown-tank-top-7130188/" }
+  ],
+  "bottom": [
+    { "id": "quan-suong-den", "name": "Quần suông đen", "photo": "photos/quan-suong-den.jpg", "source": "https://www.pexels.com/photo/model-in-black-longline-blazer-and-pants-with-a-crease-18173609/" },
+    { "id": "vay-xep-ly", "name": "Váy xếp ly chuyển màu", "photo": "photos/vay-xep-ly.jpg", "source": "https://www.pexels.com/photo/a-person-wearing-a-pleated-skirt-4663319/" },
+    { "id": "jeans-ong-rong", "name": "Jeans ống rộng", "photo": "photos/jeans-ong-rong.jpg", "source": "https://www.pexels.com/photo/stylish-fashion-model-in-wide-leg-jeans-and-hat-29627103/" }
+  ],
+  "accessory": [
+    { "id": "tui-da-nau", "name": "Túi da nâu", "photo": "photos/tui-da-nau.jpg", "source": "https://www.pexels.com/photo/brown-leather-handbag-on-white-table-10919291/" },
+    { "id": "khuyen-tron-vang", "name": "Khuyên tròn vàng", "photo": "photos/khuyen-tron-vang.jpg", "source": "https://www.pexels.com/photo/gold-hoop-earrings-12144805/" },
+    { "id": "kep-toc", "name": "Kẹp tóc vân đồi mồi", "photo": "photos/kep-toc.jpg", "source": "https://www.pexels.com/photo/hair-clip-on-towel-20166054/" }
+  ],
+  "shoe": [
+    { "id": "re-play", "name": "Re:Play", "photo": "photos/re-play.webp", "source": "https://gotmoc.online/#/re-play" },
+    { "id": "wabi", "name": "Wabi", "photo": "photos/wabi.webp", "source": "https://gotmoc.online/#/wabi" },
+    { "id": "sabi", "name": "Sabi", "photo": "photos/sabi.webp", "source": "https://gotmoc.online/#/sabi" },
+    { "id": "uy-linh-moc", "name": "Uy Linh Mộc", "photo": "photos/uy-linh-moc.webp", "source": "https://gotmoc.online/#/uy-linh-moc" },
+    { "id": "uyen-moc", "name": "Uyển Mộc", "photo": "photos/uyen-moc.webp", "source": "https://gotmoc.online/#/uyen-moc" }
+  ]
+}

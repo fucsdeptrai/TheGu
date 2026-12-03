@@ -1,0 +1,37 @@
+import { createServerClient } from '@supabase/ssr';
+import { cookies } from 'next/headers';
+import { cache } from 'react';
+import { getAuthConfig } from './config';
+
+export async function createAuthClient() {
+  const config = getAuthConfig();
+  if (!config) return null;
+
+  const cookieStore = await cookies();
+  return createServerClient(config.url, config.key, {
+    cookieOptions: config.cookieOptions,
+    cookies: {
+      getAll: () => cookieStore.getAll(),
+      setAll(cookiesToSet) {
+        for (const { name, value, options } of cookiesToSet) cookieStore.set(name, value, options);
+      },
+    },
+  });
+}
+
+export const getAuthUser = cache(async () => {
+  const config = getAuthConfig();
+  if (!config) return null;
+
+  // The request proxy owns refreshes and cookie writes before rendering.
+  const cookieStore = await cookies();
+  const client = createServerClient(config.url, config.key, {
+    cookies: { getAll: () => cookieStore.getAll(), setAll() {} },
+  });
+  const { data } = await client.auth.getClaims();
+  const claims = data?.claims;
+  if (!claims?.sub) return null;
+
+  const name = claims.user_metadata?.full_name;
+  return { email: claims.email, name: typeof name === 'string' ? name : undefined };
+});

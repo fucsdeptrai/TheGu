@@ -1,0 +1,173 @@
+'use client';
+
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import Link from 'next/link';
+import { Check, Sparkles } from 'lucide-react';
+import { shoes, shoeLink, type Shoe } from '../catalog';
+import { ShoePicker } from '../shoe-picker';
+import { bodies, categories, layerImage, pieces, scenes, type Body, type Category, type Scene } from './wardrobe';
+
+const views = [
+  { name: 'Ngang trái', angle: -90 },
+  { name: 'Chéo trái', angle: -45 },
+  { name: 'Chính diện', angle: 0 },
+  { name: 'Chéo phải', angle: 45 },
+  { name: 'Ngang phải', angle: 90 },
+];
+const step = 45;
+const rackPixelsPerStep = 36;
+const dragPixelsPerStep = 64;
+
+export function Studio() {
+  const [selectedShoe, setSelectedShoe] = useState<Shoe>(shoes[1]);
+  const [body, setBody] = useState<Body>('dang-thon');
+  const [scene, setScene] = useState<Scene>('studio-moc');
+  const [category, setCategory] = useState<Category>('top');
+  const [clothes, setClothes] = useState({ top: 'ao-linen', bottom: 'quan-den', accessory: 'tui-da' as string | null });
+  const layers = ['body', selectedShoe.id, clothes.bottom, clothes.top];
+  if (clothes.accessory) layers.push(clothes.accessory);
+
+  function selectPiece(category: Exclude<Category, 'shoe'>, id: string) {
+    setClothes(current => ({ ...current, [category]: category === 'accessory' && current.accessory === id ? null : id }));
+  }
+
+  return (
+    <div className="workbench">
+      <AngleViewer body={body} scene={scene} layers={layers} />
+      <aside className="workbench-side" aria-label="Tủ phối">
+        <section className="panel">
+          <h2>Người mẫu và khung cảnh</h2>
+          <div className="wardrobe-settings">
+            <div>
+              <p id="body-setting">Vóc dáng</p>
+              <div className="wardrobe-buttons" role="group" aria-labelledby="body-setting">
+                {bodies.map(item => (
+                  <button key={item.id} type="button" aria-pressed={body === item.id} onClick={() => setBody(item.id)}>{item.name}</button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p id="scene-setting">Khung cảnh</p>
+              <div className="wardrobe-buttons scene-options" role="group" aria-labelledby="scene-setting">
+                {scenes.map(item => (
+                  <button key={item.id} type="button" aria-pressed={scene === item.id} onClick={() => setScene(item.id)}>
+                    <span className="scene-thumb" data-scene={item.id} aria-hidden="true" />
+                    {item.name}
+                    {scene === item.id && <Check size={17} strokeWidth={1.8} aria-hidden="true" />}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+        <section className="panel">
+          <h2>Tủ đồ</h2>
+          <div className="wardrobe-buttons" role="group" aria-label="Loại trang phục và phụ kiện">
+            {categories.map(item => (
+              <button key={item.id} type="button" aria-pressed={category === item.id} onClick={() => setCategory(item.id)}>{item.name}</button>
+            ))}
+          </div>
+          {category === 'shoe' ? <ShoePicker value={selectedShoe} onChange={setSelectedShoe} /> : (
+            <div className="shoe-picker" role="group" aria-label="Chọn món">
+              {pieces[category].map(item => (
+                <button key={item.id} type="button" className="shoe-option" aria-pressed={clothes[category] === item.id}
+                  onClick={() => selectPiece(category, item.id)}>
+                  <span className="wardrobe-thumb" data-category={category} data-piece={item.id} aria-hidden="true"
+                    style={{ backgroundImage: `url(${layerImage(body, item.id, 'thumbnailAngle' in item ? item.thumbnailAngle : 0)})` }}>
+                    {clothes[category] === item.id && <span className="shoe-check"><Check size={13} aria-hidden="true" /></span>}
+                  </span>
+                  <span>{item.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="panel-actions">
+            <Link className="button" href={`/thu-guoc?mau=${selectedShoe.id}`}>
+              <Sparkles size={16} aria-hidden="true" /> Thử {selectedShoe.name}
+            </Link>
+            <a className="text-link" href={shoeLink(selectedShoe.id)}>Xem sản phẩm</a>
+          </div>
+        </section>
+      </aside>
+    </div>
+  );
+}
+
+function AngleViewer({ body, scene, layers }: { body: Body; scene: Scene; layers: string[] }) {
+  const [index, setIndex] = useState(2);
+  const view = views[index];
+  const angle = useRef(0);
+  const rack = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ id: number; x: number } | null>(null);
+
+  useEffect(() => {
+    for (const image of stage.current?.querySelectorAll('img') ?? []) {
+      void image.decode().catch(() => {});
+    }
+  }, []);
+
+  function setAngle(value: number) {
+    angle.current = Math.max(-90, Math.min(90, value));
+    rack.current?.style.setProperty('--rack-offset', `${angle.current / step * rackPixelsPerStep}px`);
+    setIndex(Math.round((angle.current + 90) / step));
+  }
+
+  function beginDrag(event: PointerEvent<HTMLDivElement>) {
+    if (!event.isPrimary || event.button !== 0 || drag.current) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = { id: event.pointerId, x: event.clientX };
+  }
+
+  function moveDrag(event: PointerEvent<HTMLDivElement>) {
+    if (drag.current?.id !== event.pointerId) return;
+    const distance = event.clientX - drag.current.x;
+    drag.current.x = event.clientX;
+    setAngle(angle.current + distance / dragPixelsPerStep * step);
+  }
+
+  function endDrag(event: PointerEvent<HTMLDivElement>) {
+    if (drag.current?.id !== event.pointerId) return;
+    drag.current = null;
+    setAngle(Math.round(angle.current / step) * step);
+  }
+
+  function moveWithKeyboard(event: KeyboardEvent<HTMLDivElement>) {
+    const angles: Record<string, number> = {
+      ArrowLeft: view.angle - step,
+      ArrowDown: view.angle - step,
+      ArrowRight: view.angle + step,
+      ArrowUp: view.angle + step,
+      Home: -90,
+      End: 90,
+    };
+    if (!Object.hasOwn(angles, event.key)) return;
+    event.preventDefault();
+    setAngle(angles[event.key]);
+  }
+
+  return (
+    <section className="angle-preview" aria-label="Xem bản phối theo góc">
+      <div className="angle-stage" ref={stage} data-scene={scene}>
+        {views.map((frame, i) => (
+          <div className="angle-frame" key={frame.angle} hidden={i !== index} data-angle={frame.angle}>
+            {layers.map((item, layerIndex) => (
+              <img key={item} src={layerImage(body, item, frame.angle)}
+                alt={layerIndex === 0 ? `Người mẫu trong bản phối · ${frame.name.toLowerCase()}` : ''} />
+            ))}
+          </div>
+        ))}
+        <span className="angle-readout" aria-hidden="true">{view.name} · {view.angle}°</span>
+      </div>
+      <div className="angle-controls">
+        <div className="angle-rack" ref={rack} role="slider" tabIndex={0} aria-label="Đổi góc nhìn" aria-describedby="angle-hint"
+          aria-valuemin={-90} aria-valuemax={90} aria-valuenow={view.angle} aria-valuetext={view.name}
+          onPointerDown={beginDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}
+          onLostPointerCapture={endDrag} onKeyDown={moveWithKeyboard}>
+          <span className="angle-window" aria-hidden="true"><span className="angle-teeth" /></span>
+        </div>
+        <p id="angle-hint">Kéo ngang để đổi góc</p>
+      </div>
+    </section>
+  );
+}
