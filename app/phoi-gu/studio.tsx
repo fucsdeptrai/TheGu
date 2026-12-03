@@ -21,14 +21,34 @@ const dragPixelsPerStep = 64;
 export function Studio() {
   const [selectedShoe, setSelectedShoe] = useState<Shoe>(shoes[1]);
   const [body, setBody] = useState<Body>('dang-thon');
-  const [scene, setScene] = useState<Scene>('studio-moc');
+  const [scene, setScene] = useState<Scene>(scenes[0]);
   const [category, setCategory] = useState<Category>('top');
-  const [clothes, setClothes] = useState({ top: 'ao-linen', bottom: 'quan-den', accessory: 'tui-da' as string | null });
-  const layers = ['body', selectedShoe.id, clothes.bottom, clothes.top];
-  if (clothes.accessory) layers.push(clothes.accessory);
+  const [clothes, setClothes] = useState<Record<Exclude<Category, 'shoe'>, string | null>>({
+    top: 'ao-so-mi', bottom: 'vay-dai', accessory: null,
+  });
+  const wearsAoDai = clothes.top === 'ao-dai';
+  const layers = [
+    wearsAoDai ? 'ao-dai' : 'body', selectedShoe.id, clothes.bottom,
+    wearsAoDai ? null : clothes.top, clothes.accessory,
+  ]
+    .filter((item): item is string => item !== null);
+  const options = category === 'shoe' ? [] : pieces[category].map(item => ({
+    ...item,
+    image: layerImage(body, item.id, 'thumbnailAngle' in item ? item.thumbnailAngle : 0),
+  }));
+  const hasWardrobeImages = category === 'shoe'
+    ? !!layerImage(body, selectedShoe.id)
+    : options.some(item => item.image);
 
   function selectPiece(category: Exclude<Category, 'shoe'>, id: string) {
-    setClothes(current => ({ ...current, [category]: category === 'accessory' && current.accessory === id ? null : id }));
+    setClothes(current => {
+      if (current[category] === id) return { ...current, [category]: null };
+      if (id === 'ao-dai') return { ...current, top: id, bottom: null };
+      if (category === 'bottom' && current.top === 'ao-dai') {
+        return { ...current, top: null, bottom: id };
+      }
+      return { ...current, [category]: id };
+    });
   }
 
   return (
@@ -50,10 +70,10 @@ export function Studio() {
               <p id="scene-setting">Khung cảnh</p>
               <div className="wardrobe-buttons scene-options" role="group" aria-labelledby="scene-setting">
                 {scenes.map(item => (
-                  <button key={item.id} type="button" aria-pressed={scene === item.id} onClick={() => setScene(item.id)}>
-                    <span className="scene-thumb" data-scene={item.id} aria-hidden="true" />
+                  <button key={item.id} type="button" aria-pressed={scene.id === item.id} onClick={() => setScene(item)}>
+                    <span className="scene-thumb" style={{ backgroundImage: `url(${item.image.src})` }} aria-hidden="true" />
                     {item.name}
-                    {scene === item.id && <Check size={17} strokeWidth={1.8} aria-hidden="true" />}
+                    {scene.id === item.id && <Check size={17} strokeWidth={1.8} aria-hidden="true" />}
                   </button>
                 ))}
               </div>
@@ -67,13 +87,14 @@ export function Studio() {
               <button key={item.id} type="button" aria-pressed={category === item.id} onClick={() => setCategory(item.id)}>{item.name}</button>
             ))}
           </div>
+          {!hasWardrobeImages && <p className="panel-note">Chưa có ảnh ghép.</p>}
           {category === 'shoe' ? <ShoePicker value={selectedShoe} onChange={setSelectedShoe} /> : (
             <div className="shoe-picker" role="group" aria-label="Chọn món">
-              {pieces[category].map(item => (
+              {options.map(item => (
                 <button key={item.id} type="button" className="shoe-option" aria-pressed={clothes[category] === item.id}
-                  onClick={() => selectPiece(category, item.id)}>
+                  disabled={!item.image} onClick={() => selectPiece(category, item.id)}>
                   <span className="wardrobe-thumb" data-category={category} data-piece={item.id} aria-hidden="true"
-                    style={{ backgroundImage: `url(${layerImage(body, item.id, 'thumbnailAngle' in item ? item.thumbnailAngle : 0)})` }}>
+                    style={item.image ? { backgroundImage: `url(${item.image.src})` } : undefined}>
                     {clothes[category] === item.id && <span className="shoe-check"><Check size={13} aria-hidden="true" /></span>}
                   </span>
                   <span>{item.name}</span>
@@ -96,6 +117,7 @@ export function Studio() {
 function AngleViewer({ body, scene, layers }: { body: Body; scene: Scene; layers: string[] }) {
   const [index, setIndex] = useState(2);
   const view = views[index];
+  const viewStatus = layerImage(body, layers[0], view.angle) ? '' : ' · Chưa có ảnh';
   const angle = useRef(0);
   const rack = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -148,20 +170,23 @@ function AngleViewer({ body, scene, layers }: { body: Body; scene: Scene; layers
 
   return (
     <section className="angle-preview" aria-label="Xem bản phối theo góc">
-      <div className="angle-stage" ref={stage} data-scene={scene}>
+      <div className="angle-stage" ref={stage} style={{ backgroundImage: `url(${scene.image.src})` }}>
         {views.map((frame, i) => (
-          <div className="angle-frame" key={frame.angle} hidden={i !== index} data-angle={frame.angle}>
-            {layers.map((item, layerIndex) => (
-              <img key={item} src={layerImage(body, item, frame.angle)}
-                alt={layerIndex === 0 ? `Người mẫu trong bản phối · ${frame.name.toLowerCase()}` : ''} />
-            ))}
+          <div className="angle-frame" key={frame.angle} hidden={i !== index} data-angle={frame.angle}
+            data-has-body={!!layerImage(body, layers[0], frame.angle)}>
+            {layers.map((item, layerIndex) => {
+              const image = layerImage(body, item, frame.angle);
+              if (!image) return null;
+              return <img key={item} src={image.src} data-mirrored={image.mirrored || undefined}
+                alt={layerIndex === 0 ? `Người mẫu trong bản phối · ${frame.name.toLowerCase()}` : ''} />;
+            })}
           </div>
         ))}
-        <span className="angle-readout" aria-hidden="true">{view.name} · {view.angle}°</span>
       </div>
       <div className="angle-controls">
+        <span className="angle-readout" aria-hidden="true">{view.name} · {view.angle}°{viewStatus}</span>
         <div className="angle-rack" ref={rack} role="slider" tabIndex={0} aria-label="Đổi góc nhìn" aria-describedby="angle-hint"
-          aria-valuemin={-90} aria-valuemax={90} aria-valuenow={view.angle} aria-valuetext={view.name}
+          aria-valuemin={-90} aria-valuemax={90} aria-valuenow={view.angle} aria-valuetext={view.name + viewStatus}
           onPointerDown={beginDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}
           onLostPointerCapture={endDrag} onKeyDown={moveWithKeyboard}>
           <span className="angle-window" aria-hidden="true"><span className="angle-teeth" /></span>

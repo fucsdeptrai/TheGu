@@ -325,9 +325,13 @@ html:has(.comments-dialog[open]) { overflow: hidden; }
 .wardrobe-buttons button { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.75rem; padding: .35rem .6rem; border: 1px solid var(--line); border-radius: .625rem; background: transparent; font-size: .875rem; }
 .wardrobe-buttons button:hover, .wardrobe-buttons button[aria-pressed='true'] { border-color: var(--terra); color: var(--terra); }
 .wardrobe-buttons button[aria-pressed='true'] { background: #f8e5d9; font-weight: 600; }
-.scene-thumb { display: inline-block; flex: none; width: 2.5rem; height: 1.7rem; border: 1px solid var(--line); border-radius: .3rem; }
+.scene-thumb { display: inline-block; flex: none; width: 2.5rem; height: 1.7rem; border: 1px solid var(--line); border-radius: .3rem; background: var(--cream) center / cover no-repeat; }
 .wardrobe-thumb { position: relative; display: block; width: 100%; aspect-ratio: 4 / 3; background: var(--cream) no-repeat center 28% / 180% auto; }
 .wardrobe-thumb[data-category='bottom'] { background-position: center 78%; background-size: 125% auto; }
+.wardrobe-thumb[data-piece='ao-so-mi'] { background-position: center 33%; background-size: 105% auto; }
+.wardrobe-thumb[data-piece='ao-dai'] { background-position: center; background-size: auto 98%; }
+.wardrobe-thumb[data-piece='vay-ngan'] { background-position: center 61%; background-size: 108% auto; }
+.wardrobe-thumb[data-piece='vay-dai'] { background-position: center 83%; background-size: 72% auto; }
 .wardrobe-thumb[data-piece='tui-da'] { background-position: 84% 71%; background-size: 260% auto; }
 .wardrobe-thumb[data-piece='khuyen-vang'] { background-position: center 14%; background-size: 720% auto; }
 .wardrobe-thumb[data-piece='kep-toc'] { background-position: center 7%; background-size: 610% auto; }
@@ -336,27 +340,23 @@ html:has(.comments-dialog[open]) { overflow: hidden; }
 .studio-page .angle-preview { border-inline-start: .3rem solid var(--olive); }
 
 .angle-stage {
+  --stage-height: clamp(22rem, 61svh, 34rem);
   position: relative;
-  height: clamp(22rem, 61svh, 34rem);
+  width: min(100%, calc(var(--stage-height) * 55 / 78));
+  aspect-ratio: 55 / 78;
+  margin-inline: auto;
   overflow: hidden;
-  background: #e5ddd0;
+  background: #e5ddd0 center / cover no-repeat;
 }
 
-:is(.angle-stage, .scene-thumb)[data-scene='studio-moc'] { background: #e5ddd0 url('/got-moc/studio-moc.webp') center / cover no-repeat; }
-:is(.angle-stage, .scene-thumb)[data-scene='dat-nung'] { background: radial-gradient(ellipse at 47% 48%, #eccfb9, transparent 78%), linear-gradient(150deg, #c08e77, #dfb99f); }
 .angle-frame { position: absolute; inset: 0; }
-.angle-frame::before { position: absolute; left: 50%; bottom: 4.4%; width: min(42%, 10rem); height: 1.4rem; transform: translateX(-50%); background: radial-gradient(ellipse, #5735204d, transparent 68%); content: ''; }
+.angle-frame[data-has-body='true']::before { position: absolute; left: 50%; bottom: 6%; width: 42%; height: 5%; transform: translate(-50%, 50%); background: radial-gradient(ellipse, #5735204d, transparent 68%); content: ''; }
 .angle-frame img { position: absolute; inset: 0; }
+.angle-frame img[data-mirrored='true'] { transform: scaleX(-1); }
 .angle-stage img, .uploaded-preview img { width: 100%; height: 100%; object-fit: contain; }
 
 .angle-readout {
-  position: absolute;
-  left: .65rem;
-  bottom: .65rem;
-  padding: .35rem .55rem;
-  border-radius: .2rem;
   color: var(--ink);
-  background: var(--surface);
   font-size: .875rem;
   font-weight: 625;
 }
@@ -437,8 +437,9 @@ html:has(.comments-dialog[open]) { overflow: hidden; }
   text-align: center;
 }
 
-.shoe-option:hover, .shoe-option[aria-pressed='true'] { border-color: var(--terra); }
+.shoe-option:enabled:hover, .shoe-option[aria-pressed='true'] { border-color: var(--terra); }
 .shoe-option[aria-pressed='true'] { background: #f8e5d9; color: var(--terra); font-weight: 600; }
+.shoe-option:disabled { color: var(--muted); cursor: default; }
 .shoe-photo { position: relative; display: block; min-width: 0; background: var(--cream); }
 .shoe-photo img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
 
@@ -569,7 +570,7 @@ html:has(.comments-dialog[open]) { overflow: hidden; }
   .filters { gap: .3rem; }
   .filters button { padding-inline: .52rem; }
   .angle-preview { position: sticky; z-index: 1; top: .35rem; }
-  .angle-stage { height: clamp(11.5rem, 35svh, 20rem); }
+  .angle-stage { --stage-height: clamp(11.5rem, 35svh, 20rem); }
   .feed-page, .subpage { padding-bottom: 2.25rem; }
   .account-photo { padding: .65rem; }
   .account-photo img { max-height: 9rem; aspect-ratio: 3 / 1; object-position: center 70%; }
