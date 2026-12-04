@@ -19,6 +19,26 @@ type Post = {
   published?: boolean;
 };
 const formatDate = new Intl.DateTimeFormat('vi-VN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const visibleImageCallbacks = new WeakMap<Element, () => void>();
+let postImageObserver: IntersectionObserver | undefined;
+
+function observePostImage(image: HTMLImageElement, load: () => void) {
+  const observer = postImageObserver ??= new IntersectionObserver((entries, observer) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      observer.unobserve(entry.target);
+      visibleImageCallbacks.get(entry.target)?.();
+      visibleImageCallbacks.delete(entry.target);
+    }
+  }, { rootMargin: '240px 0px' });
+
+  visibleImageCallbacks.set(image, load);
+  observer.observe(image);
+  return () => {
+    observer.unobserve(image);
+    visibleImageCallbacks.delete(image);
+  };
+}
 
 export function CommunityFeed({ imageUrls }: { imageUrls: Record<string, string> }) {
   const [filter, setFilter] = useState<Filter>('Tất cả');
@@ -101,12 +121,12 @@ export function CommunityFeed({ imageUrls }: { imageUrls: Record<string, string>
       ) : (
         <>
           <div className="feed-gallery">
-            {posts.map(post => (
+            {posts.map((post, index) => (
               <button key={post.id} type="button" className="gallery-tile" aria-label={post.published ? post.title : undefined} aria-haspopup="dialog" onClick={event => {
                 previewTrigger.current = event.currentTarget;
                 setSelectedPost(post);
               }}>
-                <PostImage post={post} imageUrl={imageUrls[post.image]} eager={post === posts[0]} />
+                <PostImage post={post} imageUrl={imageUrls[post.image]} eager={index === 0} defer={index >= 4} />
                 <span className="gallery-tile-title">{post.title}</span>
               </button>
             ))}
@@ -131,21 +151,40 @@ export function CommunityFeed({ imageUrls }: { imageUrls: Record<string, string>
   );
 }
 
-function PostImage({ post, imageUrl, eager, className }: {
+function PostImage({ post, imageUrl, eager, defer = !eager, className }: {
   post: Post;
   imageUrl?: string;
   eager: boolean;
+  defer?: boolean;
   className?: string;
 }) {
+  const image = useRef<HTMLImageElement>(null);
+  const [requested, setRequested] = useState(!defer);
   const [useLocalImage, setUseLocalImage] = useState(false);
+  const shouldLoad = !defer || requested;
   const src = !useLocalImage && imageUrl ? imageUrl : post.image;
+
+  useEffect(() => {
+    const element = image.current;
+    if (!element) return;
+    if (shouldLoad) {
+      if (src !== post.image && element.complete && !element.naturalWidth) setUseLocalImage(true);
+      return;
+    }
+
+    if (typeof IntersectionObserver === 'undefined') {
+      setRequested(true);
+      return;
+    }
+
+    return observePostImage(element, () => setRequested(true));
+  }, [shouldLoad, src, post.image]);
+
   return (
-    <img className={className} src={src} alt={post.alt} loading={eager ? 'eager' : 'lazy'}
+    <img ref={image} className={className} src={shouldLoad ? src : undefined} alt={post.alt}
+      loading={eager ? 'eager' : 'lazy'} decoding="async"
       fetchPriority={eager ? 'high' : undefined}
-      ref={image => {
-        if (src !== post.image && image?.complete && !image.naturalWidth) setUseLocalImage(true);
-      }}
-      onError={src === post.image ? undefined : () => setUseLocalImage(true)} />
+      onError={shouldLoad && src !== post.image ? () => setUseLocalImage(true) : undefined} />
   );
 }
 

@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Compass, Plus } from 'lucide-react';
+import { startTransition, useOptimistic, type ReactNode } from 'react';
 
 const destinations = [
   { href: '/', name: 'Khám phá', Icon: Compass },
@@ -10,29 +11,79 @@ const destinations = [
   { href: '/phoi-gu', name: 'Phối gu', Icon: Hanger },
 ];
 
-export function SiteNav() {
+export function SiteNav({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [activePath, setActivePath] = useOptimistic(pathname);
+  const pending = activePath === pathname ? undefined : destinations.find(page => page.href === activePath);
 
   return (
-    <nav className="site-nav" aria-label="Điều hướng chính">
-      {destinations.map(({ href, name, Icon }) => (
-        <Link
-          key={href}
-          href={href}
-          className={Icon === Plus ? 'site-nav-try-on' : undefined}
-          aria-label={name}
-          aria-current={pathname === href ? 'page' : undefined}
-          title={name}
-        >
-          <span><Icon size={20} strokeWidth={1.6} aria-hidden="true" /></span>
-          {pathname === href && (
-            <svg className="site-nav-mark" width="22" height="5" viewBox="0 0 22 5" aria-hidden="true">
-              <path d="M1 4C4 4 5 1 10 1c4 0 6 2 11 1.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-            </svg>
-          )}
-        </Link>
-      ))}
-    </nav>
+    <>
+      <nav className="site-nav" aria-label="Điều hướng chính">
+        {destinations.map(({ href, name, Icon }) => (
+          <Link
+            key={href}
+            href={href}
+            className={Icon === Plus ? 'site-nav-try-on' : undefined}
+            aria-label={name}
+            aria-current={activePath === href ? 'page' : undefined}
+            title={name}
+            onNavigate={event => {
+              event.preventDefault();
+              startTransition(() => {
+                setActivePath(href);
+                router.push(href);
+              });
+            }}
+          >
+            <span><Icon size={20} strokeWidth={1.6} aria-hidden="true" /></span>
+            {activePath === href && (
+              <svg className="site-nav-mark" width="22" height="5" viewBox="0 0 22 5" aria-hidden="true">
+                <path d="M1 4C4 4 5 1 10 1c4 0 6 2 11 1.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+              </svg>
+            )}
+          </Link>
+        ))}
+      </nav>
+      <main id="noi-dung" aria-busy={pending ? true : undefined}>
+        <div hidden={Boolean(pending)}>{children}</div>
+        {pending && <TabSkeleton key={pending.href} page={pending} />}
+      </main>
+    </>
+  );
+}
+
+export function SiteLoading() {
+  const pathname = usePathname();
+  return <TabSkeleton page={destinations.find(page => page.href === pathname)} />;
+}
+
+function TabSkeleton({ page }: { page?: (typeof destinations)[number] }) {
+  if (page?.href === '/') return (
+    <section className="feed-page" aria-busy="true">
+      <div className="feed-wrap">
+        <div className="feed" data-view="grid">
+          <header className="feed-heading"><h1>Khám <em>phá</em></h1></header>
+          <div className="feed-gallery route-skeleton" aria-hidden="true">
+            {Array.from({ length: 4 }, (_, index) => <div key={index} className="gallery-tile" />)}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+
+  const studio = page?.href === '/phoi-gu';
+  return (
+    <section className={`wrap subpage ${studio ? 'studio-page' : 'try-on-page'}`} aria-busy="true" aria-label={page?.name ?? 'Đang tải'}>
+      {page && <header className="page-heading"><h1>{page.name}</h1></header>}
+      <div className={studio ? 'workbench route-skeleton' : 'route-skeleton'} aria-hidden="true">
+        {studio && <div className="angle-preview"><div className="angle-stage" /></div>}
+        <div className="panel">
+          <div className="skeleton-line" />
+          <div className="upload-area skeleton-area" />
+        </div>
+      </div>
+    </section>
   );
 }
 

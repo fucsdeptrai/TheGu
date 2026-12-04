@@ -210,6 +210,16 @@ main { min-height: 65vh; padding-top: 16px; }
   transform: translateX(-50%);
 }
 
+.route-skeleton { animation: show-route-skeleton 150ms step-end both; }
+.route-skeleton.feed-gallery { background: var(--surface); }
+.skeleton-line { width: min(45%, 10rem); height: 1.25rem; border-radius: .35rem; background: var(--cream); }
+.skeleton-area { border: 0; background: var(--cream); }
+
+@keyframes show-route-skeleton {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 .button {
   display: inline-flex;
   justify-content: center;
@@ -311,6 +321,7 @@ main { min-height: 65vh; padding-top: 16px; }
 .gallery-tile { position: relative; min-width: 0; aspect-ratio: 5 / 7; padding: 0; border: 0; background: var(--cream); }
 .gallery-tile:focus-visible { z-index: 1; outline-offset: -3px; }
 .gallery-tile img { width: 100%; height: 100%; object-fit: cover; }
+.gallery-tile img:not([src]), .post-image:not([src]) { visibility: hidden; }
 .gallery-tile::before {
   position: absolute;
   inset: 0;

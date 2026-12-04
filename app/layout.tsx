@@ -46,8 +46,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             </div>
           </div>
         </header>
-        <SiteNav />
-        <main id="noi-dung">{children}</main>
+        <SiteNav>{children}</SiteNav>
         <footer className="site-footer">
           <div className="wrap footer-inner">
             <span>The Gu</span>

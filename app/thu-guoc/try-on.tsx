@@ -184,7 +184,7 @@ export function TryOn({ shoes, access, initialJobId }: {
               <button key={shoe.id} type="button" className="shoe-option" aria-pressed={selected} disabled={locked}
                 onClick={() => toggleShoe(shoe.id)}>
                 <span className="shoe-photo">
-                  <img src={shoeImage(shoe.id)} alt="" loading="lazy" />
+                  <img src={shoeImage(shoe.id)} alt="" loading="lazy" decoding="async" />
                   {selected && <span className="shoe-check"><Check size={13} aria-hidden="true" /></span>}
                 </span>
                 <span>{shoe.name}</span>
@@ -225,7 +225,7 @@ export function TryOn({ shoes, access, initialJobId }: {
                       <TryOnResultImage key={resultUrl} resultUrl={resultUrl} shoeName={shoe.id === customShoeId ? 'guốc của bạn' : shoe.name} />
                     ) : shoe.id !== customShoeId ? (
                       <div className="try-on-product">
-                        <img src={shoeImage(shoe.id)} alt={`Guốc ${shoe.name}`} loading="lazy" />
+                        <img src={shoeImage(shoe.id)} alt={`Guốc ${shoe.name}`} loading="lazy" decoding="async" />
                       </div>
                     ) : null}
                     {shoe.id === customShoeId ? <span>{shoe.name}</span> : (
@@ -277,7 +277,8 @@ function TryOnResultImage({ resultUrl, shoeName }: { resultUrl: string; shoeName
   const url = loadAttempt === 0 ? resultUrl : `${resultUrl}?local=1`;
   return (
     <a className="try-on-result-image" href={url} target="_blank" rel="noreferrer" aria-label={`Mở ảnh thử ${shoeName} ở tab mới`}>
-      <img src={url} alt={`Ảnh của bạn khi thử ${shoeName}`} referrerPolicy="no-referrer" onError={() => setLoadAttempt(loadAttempt + 1)} />
+      <img src={url} alt={`Ảnh của bạn khi thử ${shoeName}`} loading="lazy" decoding="async"
+        referrerPolicy="no-referrer" onError={() => setLoadAttempt(loadAttempt + 1)} />
     </a>
   );
 }
