@@ -5,7 +5,11 @@
   --seam: #d8cbbd;
   --leather: #80533e;
   --surface: #fffaf3;
-  --serif: 'Playfair Display Variable', Georgia, serif;
+  --ink: var(--text);
+  --muted: var(--subtle);
+  --line: var(--seam);
+  --accent: var(--leather);
+  --serif: var(--font-serif);
   --gutter: clamp(1.25rem, 5vw, 5rem);
   min-height: 100dvh;
   padding-bottom: calc(6rem + env(safe-area-inset-bottom));
@@ -55,77 +59,27 @@
 .brand { gap: .65rem; font: 540 1.6rem/1 var(--serif); white-space: nowrap; }
 .brand img { border-radius: .3rem; }
 .account { justify-self: end; gap: 1.1rem; }
+.notification {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid var(--seam);
+  border-radius: 50%;
+}
 .accountLabel { gap: .45rem; font-size: .8125rem; font-weight: 600; white-space: nowrap; }
 .navigation { gap: .55rem; color: var(--subtle); font-size: .8125rem; white-space: nowrap; }
 .navigation span { min-height: 2.5rem; gap: .35rem; padding-inline: .8rem; }
 .navigation .current { border-radius: 2rem; color: var(--text); background: var(--surface); font-weight: 700; }
 
-.editorial {
-  display: grid;
-  grid-template-columns: minmax(0, .89fr) minmax(0, 1.11fr);
-  align-items: center;
-  gap: clamp(1.25rem, 4vw, 4.25rem);
-  padding-block: clamp(1.5rem, 4.3vw, 4rem) clamp(2.5rem, 5vw, 4rem);
-}
-
-.editorial h1 {
-  font: 510 clamp(2.9rem, 7.1vw, 7.2rem)/.99 var(--serif);
-  letter-spacing: -.07em;
-}
-
-.editorialCopy p, .libraryAside p {
+.libraryAside p {
   max-width: 30ch;
-  margin-top: 1.4rem;
+  margin-top: .8rem;
   color: var(--subtle);
   font-size: clamp(.9rem, 1.2vw, 1.06rem);
   line-height: 1.65;
 }
-
-.heroLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 1.25rem;
-  min-height: 3.05rem;
-  margin-top: 1.8rem;
-  padding-inline: 1rem;
-  border: 1px solid var(--text);
-  border-radius: 2rem;
-  color: var(--surface);
-  background: var(--text);
-  font-size: .825rem;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.heroLink:hover { border-color: var(--leather); background: var(--leather); }
-
-.editorialVisual {
-  display: grid;
-  grid-template-columns: 1.44fr 1fr;
-  align-items: end;
-  justify-self: end;
-  width: min(100%, 38.5rem);
-  gap: .75rem;
-  margin: 0;
-}
-
-.editorialMain, .editorialDetail { overflow: hidden; border-radius: .2rem; background: var(--seam); }
-.editorialMain { aspect-ratio: 640 / 905; }
-.editorialDetail { aspect-ratio: 4 / 5; }
-.editorialVisual img, .plate img, .tile img { width: 100%; height: 100%; object-fit: cover; }
-.editorialDetail img { object-position: center 64%; }
-
-.editorialVisual figcaption {
-  display: flex;
-  justify-content: space-between;
-  grid-column: 1 / -1;
-  padding-block: .1rem .65rem;
-  border-bottom: 1px solid var(--seam);
-  color: var(--subtle);
-  font-size: .75rem;
-}
-
-.editorialVisual figcaption span:first-child { color: var(--text); font-weight: 700; }
+.plate img, .tile img { width: 100%; height: 100%; object-fit: cover; }
 
 .community { border-top: 1px solid var(--seam); scroll-margin-top: 6rem; }
 .sectionHeading { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-block: 1.5rem 1rem; }
@@ -201,9 +155,8 @@
 
 .libraryAside { position: sticky; top: 6rem; }
 .libraryAside h1 { font: 520 clamp(2.9rem, 5.6vw, 5rem)/1.04 var(--serif); letter-spacing: -.065em; }
-.libraryAside p { margin-top: .8rem; }
 .libraryFilters { margin-top: 1.85rem; padding-top: 1.25rem; border-top: 1px solid var(--seam); }
-.libraryFilters h2 { display: flex; align-items: center; gap: .55rem; margin-bottom: .85rem; font: 700 .85rem/1.25 'Be Vietnam Pro', sans-serif; }
+.libraryFilters h2 { display: flex; align-items: center; gap: .55rem; margin-bottom: .85rem; font: 700 .85rem/1.25 var(--font-sans); }
 .libraryFilters > div { display: grid; gap: .22rem; }
 .libraryFilters span { padding: .78rem .8rem; border: 1px solid transparent; border-radius: .55rem; color: var(--subtle); font-size: .825rem; }
 .libraryFilters .activeCollection { border-color: var(--seam); color: var(--text); background: var(--surface); font-weight: 700; }
@@ -258,13 +211,12 @@
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .heroLink:hover svg { transform: translateY(2px); }
   .tile:hover img, .plate:hover img { transform: scale(1.025); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .heroLink, .switcher button { transition: background-color .18s ease, border-color .18s ease; }
-  .heroLink svg, .tile img, .plate img { transition: transform .26s ease-out; }
+  .switcher button { transition: background-color .18s ease; }
+  .tile img, .plate img { transition: transform .26s ease-out; }
   .tileImage::after { transition: opacity .2s ease; }
 }
 
@@ -273,8 +225,6 @@
   .brand { padding-block: .65rem; }
   .navigation { grid-column: 1 / -1; grid-row: 2; justify-content: start; padding-bottom: .45rem; }
   .account { grid-column: 2; grid-row: 1; }
-  .editorial { gap: 1.25rem; }
-  .editorialVisual { gap: .4rem; }
   .library { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
   .libraryAside { position: static; }
   .libraryFilters { margin-top: 1rem; padding-top: .75rem; }
@@ -287,10 +237,6 @@
   .navigation { gap: .2rem; }
   .navigation span { padding-inline: .58rem; }
   .account { gap: .65rem; }
-  .editorial { grid-template-columns: minmax(0, 1fr); }
-  .editorial h1 { font-size: clamp(2.85rem, 11.4vw, 4.8rem); }
-  .editorialCopy p { margin-top: .75rem; }
-  .heroLink { margin-top: 1rem; }
   .editorialGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sectionHeading { align-items: start; }
   .lookbookStrip { grid-template-columns: 1fr 1fr; }

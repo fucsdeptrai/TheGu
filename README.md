@@ -29,6 +29,12 @@ Google Antigravity gọi song song một subagent `image-generator` cho mỗi m�
 
 Worker lưu SQLite và ảnh riêng tư ở `~/.the-gu/try-on` theo mặc định. Ảnh đầu vào được xóa sau lượt thử. Kết quả riêng tư hết hạn sau 1 giờ kể từ lúc hoàn tất. Khi cùng tài khoản gửi lại cùng ảnh và lựa chọn mẫu, worker trả các ảnh đã sẵn sàng trong cache và giữ nguyên hạn xem. Lượt dùng cache không tính thêm hạn mức. Ảnh kết quả đăng lên Khám phá được lưu riêng trong SQLite và vẫn hiển thị sau khi lượt thử hết hạn. `TRY_ON_DATA_DIR` đổi nơi lưu. Hai biến hạn mức trong `.env.example` tính theo ngày Việt Nam. Khi đóng worker, lượt đang xử lý kết thúc với các ảnh đã hoàn thành và lượt đang chờ tiếp tục khi khởi động lại.
 
+### Dùng Thử guốc AI trên Vercel
+
+Chạy worker trên máy có Antigravity CLI đã đăng nhập và ổ đĩa bền vững. Để worker tiếp tục lắng nghe ở `127.0.0.1`, dùng reverse proxy hoặc tunnel có HTTPS trên máy đó. Trên Vercel, đặt `TRY_ON_WORKER_URL` là origin HTTPS của worker, `TRY_ON_WORKER_TOKEN` giống worker, `TRY_ON_ENABLED=true` và `APP_URL` là origin HTTPS của web. Cấu hình Google theo mục trên rồi redeploy. Vercel gửi token từ server khi gọi worker.
+
+Vercel Functions giới hạn request mặc định ở 4,5 MB, tính cả ảnh người và ảnh guốc nếu gửi chung. [Giới hạn tải lên của Vercel](https://vercel.com/docs/functions/limitations#request-body-size)
+
 ### Ảnh Khám phá qua Cloudflare R2
 
 1. Dùng bucket `thegu` cho ảnh công khai. Đặt `DISCOVER_R2_ENDPOINT` theo dạng `https://<account-id>.r2.cloudflarestorage.com` và đặt hai khóa `DISCOVER_R2_ACCESS_KEY_ID`, `DISCOVER_R2_SECRET_ACCESS_KEY` có quyền **Object Read & Write** trên bucket.

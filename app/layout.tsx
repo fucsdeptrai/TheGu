@@ -5,12 +5,16 @@ import { getAuthUser } from './auth/server';
 import { gotMocUrl } from './catalog';
 import { Notifications } from './notifications';
 import { SiteNav } from './site-nav';
-import '@fontsource-variable/playfair-display';
-import '@fontsource-variable/playfair-display/wght-italic.css';
-import '@fontsource/be-vietnam-pro/400.css';
-import '@fontsource/be-vietnam-pro/600.css';
-import '@fontsource/be-vietnam-pro/700.css';
 import './globals.css';
+
+const googleFonts = 'https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;1,400&family=Plus+Jakarta+Sans:wght@400..700&display=swap&subset=vietnamese';
+const enableFontStyles = `(() => {
+  const stylesheet = document.getElementById('the-gu-fonts');
+  if (stylesheet) {
+    if (stylesheet.sheet) stylesheet.media = 'all';
+    else stylesheet.addEventListener('load', () => { stylesheet.media = 'all'; }, { once: true });
+  }
+})();`;
 
 export const metadata: Metadata = {
   title: { default: 'The Gu', template: '%s · The Gu' },
@@ -26,14 +30,23 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
 
   return (
     <html lang="vi">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link id="the-gu-fonts" rel="stylesheet" href={googleFonts} media="print" suppressHydrationWarning />
+        <script dangerouslySetInnerHTML={{ __html: enableFontStyles }} />
+        <noscript><link rel="stylesheet" href={googleFonts} /></noscript>
+      </head>
       <body>
         <a className="skip-link" href="#noi-dung">Đến nội dung</a>
-        <header className="site-header">
-          <div className="wrap header-inner">
+        <SiteNav
+          brand={(
             <Link className="brand" href="/">
-              <img src="/got-moc/bieu-tuong.webp" alt="" width={24} height={24} />
+              <img src="/got-moc/bieu-tuong.webp" alt="" width={36} height={36} />
               <span>The Gu</span>
             </Link>
+          )}
+          actions={(
             <div className="header-actions">
               <Notifications quizInviteId={user?.quizInviteId} />
               <Link className="header-account" href="/dang-nhap" aria-label={user ? 'Tài khoản' : undefined}>
@@ -41,12 +54,13 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
                   <span className="header-avatar" aria-hidden="true">
                     {avatarInitial?.toLocaleUpperCase('vi') ?? <UserRound size={16} strokeWidth={1.65} />}
                   </span>
-                ) : 'Đăng nhập'}
+                ) : <><UserRound size={16} aria-hidden="true" /> Đăng nhập</>}
               </Link>
             </div>
-          </div>
-        </header>
-        <SiteNav>{children}</SiteNav>
+          )}
+        >
+          {children}
+        </SiteNav>
         <footer className="site-footer">
           <div className="wrap footer-inner">
             <span>The Gu</span>

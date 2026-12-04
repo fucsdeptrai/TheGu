@@ -1,8 +1,9 @@
 'use client';
 
-import { ArrowDown, ArrowLeft, ArrowRight, Bell, Compass, LayoutGrid, Plus, Rows2, SlidersHorizontal, UserRound } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bell, Compass, LayoutGrid, Plus, Rows2, SlidersHorizontal, UserRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { collections, samplePosts } from '../../catalog';
+import { ExploreHero } from '../../explore-hero';
 import styles from './design-demo.module.css';
 
 // Ba bố cục tĩnh cho Khám phá, chuyển bằng ?variant=A, B hoặc C.
@@ -52,7 +53,9 @@ export function DesignDemo({ initialVariant }: { initialVariant: Variant }) {
             <span><Plus size={17} aria-hidden="true" /> Thử guốc AI</span>
           </div>
           <div className={styles.account}>
-            <Bell size={19} strokeWidth={1.6} aria-hidden="true" />
+            <span className={styles.notification} role="img" aria-label="Thông báo">
+              <Bell size={19} strokeWidth={1.6} aria-hidden="true" />
+            </span>
             <span className={styles.accountLabel}><UserRound size={16} aria-hidden="true" /> Đăng nhập</span>
           </div>
         </div>
@@ -101,22 +104,7 @@ function GalleryTile({ post, eager = false }: { post: (typeof samplePosts)[numbe
 function VariantA() {
   return (
     <div className={styles.wrap}>
-      <section className={styles.editorial} aria-labelledby="prototype-hero">
-        <div className={styles.editorialCopy}>
-          <h1 id="prototype-hero">Mặc theo gu<br />của bạn.</h1>
-          <p>Khám phá cách phối guốc mộc từ cộng đồng Gót Mộc.</p>
-          <a className={styles.heroLink} href="#ban-phoi">Xem bản phối <ArrowDown size={17} aria-hidden="true" /></a>
-        </div>
-        <figure className={styles.editorialVisual}>
-          <div className={styles.editorialMain}>
-            <img src="/got-moc/hero-wabi.webp" alt="Bản phối váy kem với guốc Wabi" fetchPriority="high" />
-          </div>
-          <div className={styles.editorialDetail}>
-            <img src="/got-moc/hero-chi-tiet.webp" alt="Cận cảnh quai hoa và đế gỗ của guốc Wabi" />
-          </div>
-          <figcaption><span>Wabi</span><span>Wabi-Sabi</span></figcaption>
-        </figure>
-      </section>
+      <ExploreHero photoId="wabi" />
       <section id="ban-phoi" className={styles.community} aria-labelledby="prototype-community">
         <div className={styles.sectionHeading}>
           <h2 id="prototype-community">Bản phối cộng đồng</h2>

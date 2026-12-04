@@ -1,10 +1,18 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { getAuthConfig } from './app/auth/config';
+import { chooseExplorePhoto, explorePhotoCookie } from './app/explore-photos';
 
 export async function proxy(request: NextRequest) {
   const config = getAuthConfig();
+  const destination = request.headers.get('sec-fetch-dest');
+  const documentRequest = destination === 'document' || (destination === null && !request.headers.has('rsc'));
+  const photoId = request.method === 'GET' && request.nextUrl.pathname === '/' && documentRequest
+    ? chooseExplorePhoto(request.cookies.get(explorePhotoCookie)?.value)
+    : undefined;
+  if (photoId) request.cookies.set(explorePhotoCookie, photoId);
   let response = NextResponse.next({ request });
+  if (photoId) response.cookies.set(explorePhotoCookie, photoId, { httpOnly: true, sameSite: 'lax', path: '/' });
   if (!config) return response;
 
   const client = createServerClient(config.url, config.key, {

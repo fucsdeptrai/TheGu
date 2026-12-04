@@ -11,7 +11,7 @@ const destinations = [
   { href: '/phoi-gu', name: 'Phối gu', Icon: Hanger },
 ];
 
-export function SiteNav({ children }: { children: ReactNode }) {
+export function SiteNav({ brand, actions, children }: { brand: ReactNode; actions: ReactNode; children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [activePath, setActivePath] = useOptimistic(pathname);
@@ -19,32 +19,39 @@ export function SiteNav({ children }: { children: ReactNode }) {
 
   return (
     <>
-      <nav className="site-nav" aria-label="Điều hướng chính">
-        {destinations.map(({ href, name, Icon }) => (
-          <Link
-            key={href}
-            href={href}
-            className={Icon === Plus ? 'site-nav-try-on' : undefined}
-            aria-label={name}
-            aria-current={activePath === href ? 'page' : undefined}
-            title={name}
-            onNavigate={event => {
-              event.preventDefault();
-              startTransition(() => {
-                setActivePath(href);
-                router.push(href);
-              });
-            }}
-          >
-            <span><Icon size={20} strokeWidth={1.6} aria-hidden="true" /></span>
-            {activePath === href && (
-              <svg className="site-nav-mark" width="22" height="5" viewBox="0 0 22 5" aria-hidden="true">
-                <path d="M1 4C4 4 5 1 10 1c4 0 6 2 11 1.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-              </svg>
-            )}
-          </Link>
-        ))}
-      </nav>
+      <header className="site-header">
+        <div className="header-inner">
+          {brand}
+          <nav className="site-nav" aria-label="Điều hướng chính">
+            {destinations.map(({ href, name, Icon }) => (
+              <Link
+                key={href}
+                href={href}
+                className={Icon === Plus ? 'site-nav-try-on' : undefined}
+                aria-label={name}
+                aria-current={activePath === href ? 'page' : undefined}
+                title={name}
+                onNavigate={event => {
+                  event.preventDefault();
+                  startTransition(() => {
+                    setActivePath(href);
+                    router.push(href);
+                  });
+                }}
+              >
+                <span className="site-nav-icon"><Icon size={20} strokeWidth={1.6} aria-hidden="true" /></span>
+                <span className="site-nav-label">{name}</span>
+                {activePath === href && (
+                  <svg className="site-nav-mark" width="22" height="5" viewBox="0 0 22 5" aria-hidden="true">
+                    <path d="M1 4C4 4 5 1 10 1c4 0 6 2 11 1.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                  </svg>
+                )}
+              </Link>
+            ))}
+          </nav>
+          {actions}
+        </div>
+      </header>
       <main id="noi-dung" aria-busy={pending ? true : undefined}>
         <div hidden={Boolean(pending)}>{children}</div>
         {pending && <TabSkeleton key={pending.href} page={pending} />}
@@ -62,8 +69,8 @@ function TabSkeleton({ page }: { page?: (typeof destinations)[number] }) {
   if (page?.href === '/') return (
     <section className="feed-page" aria-busy="true">
       <div className="feed-wrap">
-        <div className="feed" data-view="grid">
-          <header className="feed-heading"><h1>Khám <em>phá</em></h1></header>
+        <div className="feed">
+          <header className="feed-heading"><h2>Bản phối cộng đồng</h2></header>
           <div className="feed-gallery route-skeleton" aria-hidden="true">
             {Array.from({ length: 4 }, (_, index) => <div key={index} className="gallery-tile" />)}
           </div>

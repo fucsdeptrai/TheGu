@@ -6,8 +6,23 @@ const cacheHeaders = { 'Cache-Control': 'private, no-store' };
 const localHost = /^(?:localhost|127\.0\.0\.1)(?::\d+)?$/;
 const localOwner = '00000000-0000-4000-8000-000000000001';
 
+function tryOnWorkerOrigin() {
+  const remote = process.env.TRY_ON_WORKER_URL;
+  if (remote) {
+    const url = URL.parse(remote);
+    if (url?.protocol === 'https:' && !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash) {
+      return url.origin;
+    }
+    return null;
+  }
+
+  if (process.env.VERCEL === '1') return null;
+  const port = process.env.TRY_ON_WORKER_PORT || '3011';
+  return /^\d{1,5}$/.test(port) && Number(port) > 0 && Number(port) <= 65_535 ? `http://127.0.0.1:${port}` : null;
+}
+
 export function tryOnEnabled() {
-  return process.env.TRY_ON_ENABLED === 'true' && (process.env.TRY_ON_WORKER_TOKEN?.length ?? 0) >= 32;
+  return process.env.TRY_ON_ENABLED === 'true' && (process.env.TRY_ON_WORKER_TOKEN?.length ?? 0) >= 32 && Boolean(tryOnWorkerOrigin());
 }
 
 export function tryOnError(error: string, status: number) {
@@ -44,9 +59,9 @@ export function tryOnSameOrigin(request: Request) {
 }
 
 export async function tryOnWorker(owner: string | null, path: string, init?: RequestInit) {
-  const port = process.env.TRY_ON_WORKER_PORT || '3011';
+  const origin = tryOnWorkerOrigin();
   const token = process.env.TRY_ON_WORKER_TOKEN;
-  if (!/^\d{1,5}$/.test(port) || !token || token.length < 32) return tryOnError('unavailable', 503);
+  if (!origin || !token || token.length < 32) return tryOnError('unavailable', 503);
 
   const headers = new Headers(init?.headers);
   headers.set('Authorization', `Bearer ${token}`);
@@ -54,7 +69,7 @@ export async function tryOnWorker(owner: string | null, path: string, init?: Req
   const redirect = init?.redirect === 'manual' ? 'manual' : 'error';
 
   try {
-    const response = await fetch(`http://127.0.0.1:${port}${path}`, {
+    const response = await fetch(`${origin}${path}`, {
       ...init,
       headers,
       cache: 'no-store',

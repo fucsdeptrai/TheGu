@@ -106,20 +106,22 @@ async function renderBatch({ agyBin, agyHome, dir, workspace, shoes, signal, sav
       if (error.code !== 'ENOENT') throw error;
       return [];
     });
-    for (const task of tasks) {
-      if (!roles.has(task.id) || ready.has(task.id)) continue;
+    const results = await Promise.allSettled(tasks.map(async task => {
+      if (!roles.has(task.id) || ready.has(task.id)) return;
       const pattern = new RegExp(`^${task.imageName}_\\d+\\.(?:jpe?g|png|webp)$`, 'i');
       const image = entries.filter(entry => entry.isFile() && pattern.test(entry.name))
         .map(entry => entry.name).sort().at(-1);
-      if (!image) continue;
+      if (!image) return;
       // The image tool can still be writing the file when it first appears.
       const imageBuffer = await sharp(join(artifacts, image), { limitInputPixels: 25_000_000 })
         .webp({ quality: 90 }).toBuffer().catch(() => null);
-      if (!imageBuffer) continue;
+      if (!imageBuffer) return;
       await writeFile(join(dir, `${task.id}.webp`), imageBuffer, { mode: 0o600 });
       ready.add(task.id);
       onReady(task.id, imageBuffer);
-    }
+    }));
+    const failure = results.find(result => result.status === 'rejected');
+    if (failure?.status === 'rejected') throw failure.reason;
   }
 
   const stop = () => {

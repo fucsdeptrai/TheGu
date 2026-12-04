@@ -1,5 +1,6 @@
 import { Check } from 'lucide-react';
-import { shoes, shoeImage, type Shoe } from './catalog';
+import { shoes, type Shoe } from './catalog';
+import { ShoeThumbnail } from './shoe-thumbnail';
 
 export function ShoePicker({ value, onChange }: { value: Shoe; onChange: (shoe: Shoe) => void }) {
   return (
@@ -7,7 +8,7 @@ export function ShoePicker({ value, onChange }: { value: Shoe; onChange: (shoe: 
       {shoes.map(shoe => (
         <button key={shoe.id} type="button" className="shoe-option" aria-pressed={shoe.id === value.id} onClick={() => onChange(shoe)}>
           <span className="shoe-photo">
-            <img src={shoeImage(shoe.id)} alt="" loading="lazy" />
+            <ShoeThumbnail id={shoe.id} />
             {shoe.id === value.id && <span className="shoe-check"><Check size={13} aria-hidden="true" /></span>}
           </span>
           <span>{shoe.name}</span>

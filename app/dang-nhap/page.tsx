@@ -13,7 +13,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
     <div className="wrap subpage account-page">
       <div className="account-layout">
         <div className="account-photo">
-          <img src="/got-moc/hero-chi-tiet.webp" alt="Cận cảnh guốc mộc Wabi và quai hoa sen" />
+          <img src="/got-moc/hero-chi-tiet.webp" alt="Cận cảnh guốc mộc Wabi và quai hoa sen" decoding="async" />
         </div>
         <section className="panel account-panel" aria-labelledby="account-heading">
           <img src="/got-moc/bieu-tuong.webp" alt="" width={46} height={46} />

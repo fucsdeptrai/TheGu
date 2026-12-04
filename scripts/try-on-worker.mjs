@@ -382,9 +382,11 @@ async function submit(request, response, owner) {
   const previous = replayRequest(owner, requestId, Date.now());
   if (previous) return sendJson(response, previous.status, previous.body);
 
-  const photo = await normalizePhoto(portrait, 'jpeg').catch(() => null);
+  const [photo, reference] = await Promise.all([
+    normalizePhoto(portrait, 'jpeg').catch(() => null),
+    custom ? normalizePhoto(custom, 'webp').catch(() => null) : null,
+  ]);
   if (!photo) return sendJson(response, 400, { error: 'invalid_photo' });
-  const reference = custom ? await normalizePhoto(custom, 'webp').catch(() => null) : null;
   if (custom && !reference) return sendJson(response, 400, { error: 'invalid_shoe_photo' });
 
   const photoHash = createHmac('sha256', token).update(`${owner}\0${provider}\0`).update(photo);

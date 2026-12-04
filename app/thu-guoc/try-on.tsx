@@ -1,12 +1,18 @@
 'use client';
 
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { Camera, Check, ClipboardPaste, ImagePlus, Sparkles, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { shoeImage, shoeLink, type Shoe, type ShoeId } from '../catalog';
+import { shoeLink, type Shoe, type ShoeId } from '../catalog';
+import { ShoeThumbnail } from '../shoe-thumbnail';
 import { customShoeId, customShoeName, jobIdPattern, photoFormats, photoLimit, type TryOnJob, type TryOnShoeId } from './contracts';
 
 const endpoint = '/api/thu-guoc';
+const uploadThreshold = 1_800_000;
+const ResultsStack = dynamic(() => import('./results-stack'), {
+  loading: () => <div className="try-on-deck-placeholder" aria-busy="true" aria-label="Đang tải kết quả" />,
+});
 type PhotoTarget = 'person' | 'shoe';
 type PhotoPreview = { file: File; url: string; loaded: boolean };
 
@@ -132,13 +138,22 @@ export function TryOn({ shoes, access, initialJobId }: {
 
     try {
       requestId.current ??= crypto.randomUUID();
+      const personFile = photos.person.file;
+      const shoeFile = photos.shoe?.file;
+      const prepare = personFile.size > uploadThreshold || (shoeFile?.size ?? 0) > uploadThreshold
+        ? (await import('./prepare-upload')).prepareUpload
+        : null;
+      const [person, shoe] = await Promise.all([
+        prepare && personFile.size > uploadThreshold ? prepare(personFile) : personFile,
+        prepare && shoeFile && shoeFile.size > uploadThreshold ? prepare(shoeFile) : shoeFile,
+      ]);
       const form = new FormData();
       form.set('requestId', requestId.current);
-      form.set('photo', photos.person.file, 'photo');
+      form.set('photo', person, 'photo');
       form.set('shoeIds', selectedShoes.join(','));
-      if (photos.shoe) form.set('shoePhoto', photos.shoe.file, 'shoe');
+      if (shoe) form.set('shoePhoto', shoe, 'shoe');
       const response = await fetch(endpoint, { method: 'POST', body: form });
-      const data: { id?: string; error?: string } = await response.json();
+      const data: { id?: string; error?: string } = await response.json().catch(() => response.status === 413 ? { error: 'photo_too_large' } : {});
       if ((response.ok || response.status === 409) && data.id && jobIdPattern.test(data.id)) {
         setJob(current => current?.id === data.id ? current : null);
         setJobId(data.id);
@@ -150,16 +165,22 @@ export function TryOn({ shoes, access, initialJobId }: {
       }
       if (data.error === 'job_expired') requestId.current = null;
       setError(submitErrorMessage(data.error));
-    } catch {
-      setError(submitErrorMessage());
+    } catch (error) {
+      setError(submitErrorMessage(error instanceof Error ? error.message : undefined));
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
     }
   }
 
-  const readyCount = job?.slots.filter(slot => slot.status === 'ready').length ?? 0;
   const resultShoes: { id: TryOnShoeId; name: string }[] = [...shoes, { id: customShoeId, name: customShoeName }];
+  const results = resultShoes.flatMap(shoe => {
+    const slot = job?.slots.find(slot => slot.shoeId === shoe.id);
+    return slot ? [{ ...shoe, slot }] : [];
+  });
+  const ready = results.filter(({ slot }) => slot.status === 'ready');
+  const remaining = results.filter(({ slot }) => slot.status !== 'ready');
+  const readyCount = ready.length;
   const progress = job?.status === 'done'
     ? `Đã hoàn tất ${readyCount}/${job.slots.length} ảnh.`
     : job?.status === 'queued'
@@ -184,7 +205,7 @@ export function TryOn({ shoes, access, initialJobId }: {
               <button key={shoe.id} type="button" className="shoe-option" aria-pressed={selected} disabled={locked}
                 onClick={() => toggleShoe(shoe.id)}>
                 <span className="shoe-photo">
-                  <img src={shoeImage(shoe.id)} alt="" loading="lazy" decoding="async" />
+                  <ShoeThumbnail id={shoe.id} />
                   {selected && <span className="shoe-check"><Check size={13} aria-hidden="true" /></span>}
                 </span>
                 <span>{shoe.name}</span>
@@ -213,73 +234,31 @@ export function TryOn({ shoes, access, initialJobId }: {
           {progress && <p className="panel-note" role="status">{progress}</p>}
           {statusError && <p className="feedback" role="alert">{statusError}</p>}
           {readyCount > 0 && <p className="panel-note">Ảnh bạn đăng sẽ hiển thị công khai trên Khám phá.</p>}
-          {job && (
+          {job && readyCount > 0 && (
+            <ResultsStack key={job.id} results={ready.map(({ id, name, slot }) => ({
+              id, name, url: `${endpoint}/${job.id}/${id}`, published: slot.published,
+              productUrl: id === customShoeId ? undefined : shoeLink(id),
+            }))} />
+          )}
+          {job && remaining.length > 0 && (
             <ul className="try-on-results">
-              {resultShoes.map(shoe => {
-                const slot = job.slots.find(slot => slot.shoeId === shoe.id);
-                if (!slot) return null;
-                const resultUrl = slot.status === 'ready' ? `${endpoint}/${job.id}/${shoe.id}` : null;
-                return (
-                  <li key={`${job.id}-${shoe.id}`} className="try-on-result">
-                    {resultUrl ? (
-                      <TryOnResultImage key={resultUrl} resultUrl={resultUrl} shoeName={shoe.id === customShoeId ? 'guốc của bạn' : shoe.name} />
-                    ) : shoe.id !== customShoeId ? (
-                      <div className="try-on-product">
-                        <img src={shoeImage(shoe.id)} alt={`Guốc ${shoe.name}`} loading="lazy" decoding="async" />
-                      </div>
-                    ) : null}
-                    {shoe.id === customShoeId ? <span>{shoe.name}</span> : (
-                      <a className="text-link try-on-product-link" href={shoeLink(shoe.id)}>{shoe.name}</a>
-                    )}
-                    {slot.status === 'running' && <small className="panel-note">Đang tạo ảnh</small>}
-                    {slot.status === 'failed' && <small className="feedback">Chưa tạo được ảnh</small>}
-                    {resultUrl && <PublishResult resultUrl={resultUrl} published={slot.published} />}
-                  </li>
-                );
-              })}
+              {remaining.map(({ id, name, slot }) => (
+                <li key={id} className="try-on-result">
+                  {id === customShoeId ? <span className="try-on-result-name">{name}</span> : (
+                    <>
+                      <div className="try-on-product"><ShoeThumbnail id={id} alt={`Guốc ${name}`} /></div>
+                      <a className="text-link try-on-product-link" href={shoeLink(id)}>{name}</a>
+                    </>
+                  )}
+                  {slot.status === 'running' && <small className="panel-note">Đang tạo ảnh</small>}
+                  {slot.status === 'failed' && <small className="feedback">Chưa tạo được ảnh</small>}
+                </li>
+              ))}
             </ul>
           )}
         </section>
       )}
     </div>
-  );
-}
-
-function PublishResult({ resultUrl, published }: { resultUrl: string; published: boolean }) {
-  const [state, setState] = useState<'idle' | 'pending' | 'published' | 'failed'>('idle');
-
-  async function publish() {
-    setState('pending');
-    try {
-      const response = await fetch(resultUrl, { method: 'POST' });
-      if (!response.ok) throw new Error('Could not publish');
-      setState('published');
-    } catch {
-      setState('failed');
-    }
-  }
-
-  if (published || state === 'published') return <Link className="text-link try-on-product-link" href="/">Đã đăng lên Khám phá</Link>;
-  return (
-    <>
-      <button type="button" className="button button-secondary" disabled={state === 'pending'} onClick={publish}>
-        {state === 'pending' ? 'Đang đăng…' : 'Đăng lên Khám phá'}
-      </button>
-      {state === 'failed' && <small className="feedback" role="alert">Chưa đăng được. Hãy thử lại khi ảnh còn hạn.</small>}
-    </>
-  );
-}
-
-function TryOnResultImage({ resultUrl, shoeName }: { resultUrl: string; shoeName: string }) {
-  const [loadAttempt, setLoadAttempt] = useState(0);
-  if (loadAttempt >= 2) return <p className="feedback">Chưa tải được ảnh.</p>;
-
-  const url = loadAttempt === 0 ? resultUrl : `${resultUrl}?local=1`;
-  return (
-    <a className="try-on-result-image" href={url} target="_blank" rel="noreferrer" aria-label={`Mở ảnh thử ${shoeName} ở tab mới`}>
-      <img src={url} alt={`Ảnh của bạn khi thử ${shoeName}`} loading="lazy" decoding="async"
-        referrerPolicy="no-referrer" onError={() => setLoadAttempt(loadAttempt + 1)} />
-    </a>
   );
 }
 
@@ -448,7 +427,7 @@ function PhotoCapture({ label, preview, locked, acceptPaste, onActivate, onBusy,
         <div className={preview ? 'try-on-photo' : 'upload-area'}>
           {preview ? (
             <div className="uploaded-preview">
-              <img key={preview.url} src={preview.url} alt={`${label} đã chọn`} onLoad={() => onLoad(preview.url)} onError={() => {
+              <img key={preview.url} src={preview.url} alt={`${label} đã chọn`} decoding="async" onLoad={() => onLoad(preview.url)} onError={() => {
                 onChange(null);
                 setCameraError(submitErrorMessage('invalid_photo'));
               }} />
@@ -466,7 +445,7 @@ function PhotoCapture({ label, preview, locked, acceptPaste, onActivate, onBusy,
             </button>
             {preview && <button type="button" className="text-link" disabled={disabled} onClick={() => { setCameraError(''); onChange(null); }}>Bỏ ảnh</button>}
           </div>
-          {!preview && <p className="panel-note">JPG, PNG hoặc WebP, tối đa 10 MB.</p>}
+          {!preview && <p className="panel-note upload-note">JPG, PNG hoặc WebP, tối đa 10 MB.</p>}
         </div>
       ) : (
         <div className="try-on-photo">
