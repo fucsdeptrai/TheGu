@@ -1,28 +1,19 @@
-import { getAuthConfig } from '../../auth/config';
-import { jobIdPattern, photoFormats, photoLimit } from '../../thu-guoc/contracts';
-import { tryOnError, tryOnOwner, tryOnWorker } from '../../thu-guoc/server';
+import { jobIdPattern, photoFormats, photoLimit, tryOnRequestLimit } from '../../thu-guoc/contracts';
+import { tryOnError, tryOnOwner, tryOnSameOrigin, tryOnWorker } from '../../thu-guoc/server';
 
 export const runtime = 'nodejs';
-
-const requestLimit = photoLimit + 16_384;
 
 export async function POST(request: Request) {
   const owner = await tryOnOwner();
   if (owner instanceof Response) return owner;
 
-  const origin = request.headers.get('Origin');
-  const authConfig = getAuthConfig();
-  const expectedUrl = new URL(authConfig?.appUrl ?? request.url);
-  if (!authConfig) expectedUrl.host = request.headers.get('Host') ?? expectedUrl.host;
-  if (origin && origin !== expectedUrl.origin) {
-    return tryOnError('forbidden', 403);
-  }
+  if (!tryOnSameOrigin(request)) return tryOnError('forbidden', 403);
 
   const contentType = request.headers.get('Content-Type');
   if (!contentType?.toLowerCase().startsWith('multipart/form-data;') || !request.body) {
     return tryOnError('invalid_photo', 400);
   }
-  if (Number(request.headers.get('Content-Length')) > requestLimit) {
+  if (Number(request.headers.get('Content-Length')) > tryOnRequestLimit) {
     return tryOnError('photo_too_large', 413);
   }
 
@@ -31,7 +22,7 @@ export async function POST(request: Request) {
   const boundedBody = request.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, controller) {
       bytes += chunk.byteLength;
-      if (bytes > requestLimit) {
+      if (bytes > tryOnRequestLimit) {
         exceededLimit = true;
         controller.error(new Error('Upload is too large'));
         return;
@@ -48,16 +39,24 @@ export async function POST(request: Request) {
   }
 
   const photo = form.get('photo');
+  const shoePhoto = form.get('shoePhoto');
+  const shoeIds = form.get('shoeIds');
   const requestId = form.get('requestId');
   if (!(photo instanceof File) || !photo.size || !photoFormats.includes(photo.type) ||
       typeof requestId !== 'string' || !jobIdPattern.test(requestId)) {
     return tryOnError('invalid_photo', 400);
   }
-  if (photo.size > photoLimit) return tryOnError('photo_too_large', 413);
+  if (shoePhoto !== null && (!(shoePhoto instanceof File) || !shoePhoto.size || !photoFormats.includes(shoePhoto.type))) {
+    return tryOnError('invalid_shoe_photo', 400);
+  }
+  if (photo.size > photoLimit || (shoePhoto && shoePhoto.size > photoLimit)) return tryOnError('photo_too_large', 413);
+  if (shoeIds !== null && typeof shoeIds !== 'string') return tryOnError('invalid_selection', 400);
 
-  return tryOnWorker(owner.id, '/jobs', {
-    method: 'POST',
-    body: photo,
-    headers: { 'Content-Type': photo.type, 'X-Try-On-Request': requestId },
-  });
+  const upload = new FormData();
+  upload.set('requestId', requestId);
+  upload.set('photo', photo, 'photo');
+  if (shoeIds !== null) upload.set('shoeIds', shoeIds);
+  if (shoePhoto) upload.set('shoePhoto', shoePhoto, 'shoe');
+
+  return tryOnWorker(owner.id, '/jobs', { method: 'POST', body: upload });
 }

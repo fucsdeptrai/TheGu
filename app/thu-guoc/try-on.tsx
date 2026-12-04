@@ -1,12 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { Camera, ClipboardPaste, ImagePlus, Sparkles, Upload } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { shoeImage, shoeLink, type Shoe } from '../catalog';
-import { jobIdPattern, photoFormats, photoLimit, type TryOnJob } from './contracts';
+import { Camera, Check, ClipboardPaste, ImagePlus, Sparkles, Upload } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { shoeImage, shoeLink, type Shoe, type ShoeId } from '../catalog';
+import { customShoeId, customShoeName, jobIdPattern, photoFormats, photoLimit, type TryOnJob, type TryOnShoeId } from './contracts';
 
 const endpoint = '/api/thu-guoc';
+type PhotoTarget = 'person' | 'shoe';
+type PhotoPreview = { file: File; url: string; loaded: boolean };
 
 function updateJobUrl(jobId: string | null) {
   const url = new URL(window.location.href);
@@ -18,8 +20,11 @@ function updateJobUrl(jobId: string | null) {
 function submitErrorMessage(error?: string) {
   switch (error) {
     case 'invalid_photo': return 'Không đọc được ảnh. Hãy chọn ảnh tĩnh JPG, PNG hoặc WebP.';
+    case 'invalid_shoe_photo': return 'Không đọc được ảnh guốc. Hãy chọn ảnh tĩnh JPG, PNG hoặc WebP.';
+    case 'invalid_selection': return 'Hãy chọn ít nhất một mẫu guốc hoặc thêm ảnh guốc của bạn.';
     case 'photo_too_large': return 'Ảnh vượt quá 10 MB. Hãy chọn ảnh nhỏ hơn.';
     case 'quota_exhausted': return 'Đã hết lượt thử hôm nay. Bạn có thể thử lại sau 0 giờ, giờ Việt Nam.';
+    case 'job_expired': return 'Lượt thử trước đã hết hạn. Bạn có thể bấm Tạo ảnh để thử lại.';
     case 'login_required': return 'Phiên đăng nhập đã hết. Hãy đăng nhập lại để tạo ảnh.';
     default: return 'Chưa thể tạo ảnh lúc này. Hãy thử lại sau ít phút.';
   }
@@ -33,39 +38,38 @@ export function TryOn({ shoes, access, initialJobId }: {
   const [jobId, setJobId] = useState(initialJobId);
   const [job, setJob] = useState<TryOnJob | null>(null);
   const [statusError, setStatusError] = useState('');
-  const [preview, setPreview] = useState<{ file: File; url: string } | null>(null);
-  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+  const [photos, setPhotos] = useState<Record<PhotoTarget, PhotoPreview | null>>({ person: null, shoe: null });
+  const [selectedShoes, setSelectedShoes] = useState<ShoeId[]>(() => shoes.map(shoe => shoe.id));
+  const [pasteTarget, setPasteTarget] = useState<PhotoTarget>('person');
+  const [busyUpload, setBusyUpload] = useState<PhotoTarget | null>(null);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [readingClipboard, setReadingClipboard] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
   const requestId = useRef<string | null>(null);
   const submittingRef = useRef(false);
-  const clipboardRead = useRef<AbortController | null>(null);
   const active = !!jobId && job?.status !== 'done';
-  const locked = submitting || active || readingClipboard;
-
-  useEffect(() => {
-    if (preview) return () => URL.revokeObjectURL(preview.url);
-  }, [preview]);
-
-  useEffect(() => () => clipboardRead.current?.abort(), []);
+  const locked = submitting || active;
+  const hasSelection = selectedShoes.length > 0 || photos.shoe !== null;
+  const canGenerate = photos.person?.loaded && (!photos.shoe || photos.shoe.loaded) && hasSelection && !locked && !busyUpload;
 
   useEffect(() => {
     if (!jobId) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
 
+    function clearJob(expired: boolean) {
+      setStatusError(expired ? 'Lượt thử đã hết hạn hoặc không còn mở được.' : 'Hãy đăng nhập lại để xem kết quả.');
+      setJob(null);
+      setJobId(null);
+      if (expired) updateJobUrl(null);
+    }
+
     async function poll() {
-      let delay = 3000;
+      let delay = document.hidden ? 3000 : 1000;
       try {
         const response = await fetch(`${endpoint}/${jobId}`, { signal: controller.signal });
         if (controller.signal.aborted) return;
         if (response.status === 404 || response.status === 401) {
-          setStatusError(response.status === 404 ? 'Lượt thử đã hết hạn hoặc không còn mở được.' : 'Hãy đăng nhập lại để xem kết quả.');
-          setJob(null);
-          setJobId(null);
-          if (response.status === 404) updateJobUrl(null);
+          clearJob(response.status === 404);
           return;
         }
         if (!response.ok) throw new Error('Status unavailable');
@@ -73,7 +77,13 @@ export function TryOn({ shoes, access, initialJobId }: {
         if (controller.signal.aborted) return;
         setJob(current);
         setStatusError('');
-        if (current.expiresAt !== null) delay = Math.max(3000, current.expiresAt - Date.now());
+        if (current.status === 'done') {
+          if (current.expiresAt !== null) {
+            const serverNow = Date.parse(response.headers.get('Date') ?? '') || Date.now();
+            timer = setTimeout(() => clearJob(true), Math.max(0, current.expiresAt - serverNow));
+          }
+          return;
+        }
       } catch {
         if (controller.signal.aborted) return;
         setStatusError('Chưa tải được tiến độ. Trang sẽ tự thử lại.');
@@ -89,53 +99,33 @@ export function TryOn({ shoes, access, initialJobId }: {
     };
   }, [jobId]);
 
-  const showFile = useCallback((file?: File) => {
-    if (!file) return;
-    if (file.size > photoLimit) {
-      setError(submitErrorMessage('photo_too_large'));
-      return;
-    }
-    if (!photoFormats.includes(file.type) || !file.size) {
-      setError(submitErrorMessage('invalid_photo'));
-      return;
-    }
+  function changePhoto(target: PhotoTarget, preview: PhotoPreview | null) {
     requestId.current = null;
-    setPreview({ file, url: URL.createObjectURL(file) });
+    setPhotos(current => ({ ...current, [target]: preview }));
     setError('');
-  }, []);
+  }
 
-  async function pastePhoto() {
-    if (locked || clipboardRead.current) return;
-    const shortcut = 'Hãy thử dán bằng ⌘V hoặc Ctrl+V.';
-    if (!navigator.clipboard?.read) {
-      setError(`Trình duyệt chưa hỗ trợ nút dán ảnh. ${shortcut}`);
-      return;
-    }
-
-    const read = new AbortController();
-    clipboardRead.current = read;
-    setReadingClipboard(true);
+  function toggleShoe(id: ShoeId) {
+    requestId.current = null;
+    setSelectedShoes(current => current.includes(id) ? current.filter(shoeId => shoeId !== id) : [...current, id]);
     setError('');
-    try {
-      const items = await navigator.clipboard.read();
-      for (const item of items) {
-        const format = item.types.find(type => photoFormats.includes(type));
-        if (!format) continue;
-        const blob = await item.getType(format);
-        if (!read.signal.aborted) showFile(new File([blob], 'anh-da-dan', { type: format }));
-        return;
-      }
-      if (!read.signal.aborted) setError('Hãy sao chép ảnh JPG, PNG hoặc WebP rồi dán lại.');
-    } catch {
-      if (!read.signal.aborted) setError(`Không đọc được ảnh từ bộ nhớ tạm. ${shortcut}`);
-    } finally {
-      clipboardRead.current = null;
-      if (!read.signal.aborted) setReadingClipboard(false);
-    }
+  }
+
+  function renderUpload(target: PhotoTarget, label: string) {
+    return (
+      <PhotoCapture label={label} preview={photos[target]} acceptPaste={pasteTarget === target}
+        locked={locked || (busyUpload !== null && busyUpload !== target)}
+        onActivate={() => setPasteTarget(target)} onBusy={busy => setBusyUpload(busy ? target : null)}
+        onChange={preview => changePhoto(target, preview)}
+        onLoad={url => setPhotos(current => {
+          const photo = current[target];
+          return photo?.url === url ? { ...current, [target]: { ...photo, loaded: true } } : current;
+        })} />
+    );
   }
 
   async function generate() {
-    if (!preview || loadedUrl !== preview.url || locked || submittingRef.current || access !== 'member') return;
+    if (!photos.person || !canGenerate || submittingRef.current || access !== 'member') return;
     submittingRef.current = true;
     setSubmitting(true);
     setError('');
@@ -144,11 +134,13 @@ export function TryOn({ shoes, access, initialJobId }: {
       requestId.current ??= crypto.randomUUID();
       const form = new FormData();
       form.set('requestId', requestId.current);
-      form.set('photo', preview.file, 'photo');
+      form.set('photo', photos.person.file, 'photo');
+      form.set('shoeIds', selectedShoes.join(','));
+      if (photos.shoe) form.set('shoePhoto', photos.shoe.file, 'shoe');
       const response = await fetch(endpoint, { method: 'POST', body: form });
       const data: { id?: string; error?: string } = await response.json();
       if ((response.ok || response.status === 409) && data.id && jobIdPattern.test(data.id)) {
-        setJob(null);
+        setJob(current => current?.id === data.id ? current : null);
         setJobId(data.id);
         setStatusError('');
         updateJobUrl(data.id);
@@ -156,6 +148,7 @@ export function TryOn({ shoes, access, initialJobId }: {
         if (response.status === 409) setError('Bạn có một lượt đang xử lý. Kết quả của lượt đó sẽ hiện bên dưới.');
         return;
       }
+      if (data.error === 'job_expired') requestId.current = null;
       setError(submitErrorMessage(data.error));
     } catch {
       setError(submitErrorMessage());
@@ -166,12 +159,13 @@ export function TryOn({ shoes, access, initialJobId }: {
   }
 
   const readyCount = job?.slots.filter(slot => slot.status === 'ready').length ?? 0;
+  const resultShoes: { id: TryOnShoeId; name: string }[] = [...shoes, { id: customShoeId, name: customShoeName }];
   const progress = job?.status === 'done'
-    ? `Đã hoàn tất ${readyCount}/${shoes.length} ảnh.`
+    ? `Đã hoàn tất ${readyCount}/${job.slots.length} ảnh.`
     : job?.status === 'queued'
       ? 'Lượt thử đang chờ xử lý.'
       : job?.status === 'running'
-        ? `Đang xử lý · ${readyCount}/${shoes.length} ảnh đã xong.`
+        ? `Đang xử lý · ${readyCount}/${job.slots.length} ảnh đã xong.`
         : jobId || submitting ? 'Đang gửi lượt thử…' : '';
 
   return (
@@ -179,29 +173,35 @@ export function TryOn({ shoes, access, initialJobId }: {
       <section className="panel photo-panel" aria-labelledby="photo-title">
         <h2 id="photo-title">Ảnh của bạn</h2>
         <p className="panel-note">Dùng ảnh toàn thân của một người, thấy rõ cả hai bàn chân.</p>
-        <input ref={fileInput} type="file" accept={photoFormats.join(',')} hidden disabled={locked} onChange={event => {
-          showFile(event.currentTarget.files?.[0]);
-          event.currentTarget.value = '';
-        }} />
-        <PhotoCapture locked={locked} chooseFile={() => fileInput.current?.click()} onCapture={showFile} pastePhoto={pastePhoto}
-          removePhoto={preview ? () => { setPreview(null); setError(''); requestId.current = null; } : undefined}
-          submitControls={access === 'member' && (
-            <div className="try-on-submit">
-              <p className="panel-note" id="try-on-privacy">Khi bạn bấm tạo, Codex nhận toàn bộ ảnh để xử lý. Chỉ bạn xem được kết quả trong 24 giờ.</p>
-              <button type="button" className="button" aria-describedby="try-on-privacy" disabled={!preview || loadedUrl !== preview.url || locked} onClick={generate}>
-                <Sparkles size={16} aria-hidden="true" /> {submitting ? 'Đang gửi ảnh…' : 'Tạo ảnh'}
+        {renderUpload('person', 'Ảnh cá nhân')}
+      </section>
+      <section className="panel" aria-labelledby="shoe-title">
+        <h2 id="shoe-title">Chọn guốc để thử</h2>
+        <div className="shoe-picker" role="group" aria-labelledby="shoe-title">
+          {shoes.map(shoe => {
+            const selected = selectedShoes.includes(shoe.id);
+            return (
+              <button key={shoe.id} type="button" className="shoe-option" aria-pressed={selected} disabled={locked}
+                onClick={() => toggleShoe(shoe.id)}>
+                <span className="shoe-photo">
+                  <img src={shoeImage(shoe.id)} alt="" loading="lazy" />
+                  {selected && <span className="shoe-check"><Check size={13} aria-hidden="true" /></span>}
+                </span>
+                <span>{shoe.name}</span>
               </button>
-            </div>
-          )}>
-          {preview && (
-            <div className="uploaded-preview">
-              <img key={preview.url} src={preview.url} alt="Ảnh cá nhân đã chọn" onLoad={() => setLoadedUrl(preview.url)} onError={() => {
-                setPreview(current => current?.url === preview.url ? null : current);
-                setError(submitErrorMessage('invalid_photo'));
-              }} />
-            </div>
-          )}
-        </PhotoCapture>
+            );
+          })}
+        </div>
+        <div className="try-on-photo" role="group" aria-labelledby="custom-shoe-title">
+          <h3 id="custom-shoe-title">Ảnh guốc của bạn <small>(tùy chọn)</small></h3>
+          {renderUpload('shoe', 'Ảnh guốc')}
+        </div>
+        {!hasSelection && <p className="panel-note">Chọn ít nhất một mẫu hoặc thêm ảnh guốc của bạn.</p>}
+        {access === 'member' && (
+          <button type="button" className="button try-on-submit" disabled={!canGenerate} onClick={generate}>
+            <Sparkles size={20} aria-hidden="true" /> {submitting ? 'Đang gửi ảnh…' : 'Tạo ảnh'}
+          </button>
+        )}
         {access === 'guest' && <Link className="button try-on-login" href="/dang-nhap">Đăng nhập để tạo ảnh</Link>}
         {access === 'disabled' && <p className="panel-note">Tính năng tạo ảnh đang tạm đóng.</p>}
         {error && <p className="feedback" role="alert">{error}</p>}
@@ -212,25 +212,28 @@ export function TryOn({ shoes, access, initialJobId }: {
           <h2 id="try-on-results">Kết quả thử guốc</h2>
           {progress && <p className="panel-note" role="status">{progress}</p>}
           {statusError && <p className="feedback" role="alert">{statusError}</p>}
+          {readyCount > 0 && <p className="panel-note">Ảnh bạn đăng sẽ hiển thị công khai trên Khám phá.</p>}
           {job && (
             <ul className="try-on-results">
-              {shoes.map(shoe => {
-                const status = job.slots.find(slot => slot.shoeId === shoe.id)?.status;
-                const resultUrl = status === 'ready' ? `${endpoint}/${job.id}/${shoe.id}` : null;
+              {resultShoes.map(shoe => {
+                const slot = job.slots.find(slot => slot.shoeId === shoe.id);
+                if (!slot) return null;
+                const resultUrl = slot.status === 'ready' ? `${endpoint}/${job.id}/${shoe.id}` : null;
                 return (
-                  <li key={shoe.id} className="try-on-result">
+                  <li key={`${job.id}-${shoe.id}`} className="try-on-result">
                     {resultUrl ? (
-                      <a className="try-on-result-image" href={resultUrl} target="_blank" rel="noreferrer" aria-label={`Mở ảnh thử ${shoe.name} ở tab mới`}>
-                        <img src={resultUrl} alt={`Ảnh của bạn khi thử guốc ${shoe.name}`} />
-                      </a>
-                    ) : (
+                      <TryOnResultImage key={resultUrl} resultUrl={resultUrl} shoeName={shoe.id === customShoeId ? 'guốc của bạn' : shoe.name} />
+                    ) : shoe.id !== customShoeId ? (
                       <div className="try-on-product">
                         <img src={shoeImage(shoe.id)} alt={`Guốc ${shoe.name}`} loading="lazy" />
                       </div>
+                    ) : null}
+                    {shoe.id === customShoeId ? <span>{shoe.name}</span> : (
+                      <a className="text-link try-on-product-link" href={shoeLink(shoe.id)}>{shoe.name}</a>
                     )}
-                    <a className="text-link try-on-product-link" href={shoeLink(shoe.id)}>{shoe.name}</a>
-                    {status === 'running' && <small className="panel-note">Đang tạo ảnh</small>}
-                    {status === 'failed' && <small className="feedback">Chưa tạo được ảnh</small>}
+                    {slot.status === 'running' && <small className="panel-note">Đang tạo ảnh</small>}
+                    {slot.status === 'failed' && <small className="feedback">Chưa tạo được ảnh</small>}
+                    {resultUrl && <PublishResult resultUrl={resultUrl} published={slot.published} />}
                   </li>
                 );
               })}
@@ -242,46 +245,136 @@ export function TryOn({ shoes, access, initialJobId }: {
   );
 }
 
-function PhotoCapture({ locked, chooseFile, onCapture, pastePhoto, removePhoto, submitControls, children }: {
+function PublishResult({ resultUrl, published }: { resultUrl: string; published: boolean }) {
+  const [state, setState] = useState<'idle' | 'pending' | 'published' | 'failed'>('idle');
+
+  async function publish() {
+    setState('pending');
+    try {
+      const response = await fetch(resultUrl, { method: 'POST' });
+      if (!response.ok) throw new Error('Could not publish');
+      setState('published');
+    } catch {
+      setState('failed');
+    }
+  }
+
+  if (published || state === 'published') return <Link className="text-link try-on-product-link" href="/">Đã đăng lên Khám phá</Link>;
+  return (
+    <>
+      <button type="button" className="button button-secondary" disabled={state === 'pending'} onClick={publish}>
+        {state === 'pending' ? 'Đang đăng…' : 'Đăng lên Khám phá'}
+      </button>
+      {state === 'failed' && <small className="feedback" role="alert">Chưa đăng được. Hãy thử lại khi ảnh còn hạn.</small>}
+    </>
+  );
+}
+
+function TryOnResultImage({ resultUrl, shoeName }: { resultUrl: string; shoeName: string }) {
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  if (loadAttempt >= 2) return <p className="feedback">Chưa tải được ảnh.</p>;
+
+  const url = loadAttempt === 0 ? resultUrl : `${resultUrl}?local=1`;
+  return (
+    <a className="try-on-result-image" href={url} target="_blank" rel="noreferrer" aria-label={`Mở ảnh thử ${shoeName} ở tab mới`}>
+      <img src={url} alt={`Ảnh của bạn khi thử ${shoeName}`} referrerPolicy="no-referrer" onError={() => setLoadAttempt(loadAttempt + 1)} />
+    </a>
+  );
+}
+
+function PhotoCapture({ label, preview, locked, acceptPaste, onActivate, onBusy, onChange, onLoad }: {
+  label: string;
+  preview: PhotoPreview | null;
   locked: boolean;
-  chooseFile: () => void;
-  onCapture: (file: File) => void;
-  pastePhoto: () => void;
-  removePhoto?: () => void;
-  submitControls: React.ReactNode;
-  children: React.ReactNode;
+  acceptPaste: boolean;
+  onActivate: () => void;
+  onBusy: (busy: boolean) => void;
+  onChange: (preview: PhotoPreview | null) => void;
+  onLoad: (url: string) => void;
 }) {
+  const container = useRef<HTMLDivElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const attempt = useRef(0);
+  const clipboardRead = useRef<AbortController | null>(null);
+  const [readingClipboard, setReadingClipboard] = useState(false);
   const [camera, setCamera] = useState<'closed' | 'opening' | 'live'>('closed');
   const [canCapture, setCanCapture] = useState(false);
   const [cameraError, setCameraError] = useState('');
+  const url = preview?.url;
+
+  useEffect(() => {
+    if (url) return () => URL.revokeObjectURL(url);
+  }, [url]);
 
   useEffect(() => () => {
     attempt.current++;
     stream.current?.getTracks().forEach(track => track.stop());
+    clipboardRead.current?.abort();
   }, []);
 
   useEffect(() => {
     if (camera === 'live' && video.current) video.current.srcObject = stream.current;
   }, [camera]);
 
+  function showFile(file?: File) {
+    if (!file) return;
+    if (file.size > photoLimit) return setCameraError(submitErrorMessage('photo_too_large'));
+    if (!photoFormats.includes(file.type) || !file.size) return setCameraError(submitErrorMessage('invalid_photo'));
+    setCameraError('');
+    onChange({ file, url: URL.createObjectURL(file), loaded: false });
+  }
+
   useEffect(() => {
-    if (locked || camera !== 'closed') return;
+    if (locked || readingClipboard || camera !== 'closed') return;
 
     function onPaste(event: ClipboardEvent) {
       if (event.defaultPrevented) return;
+      const target = event.target instanceof Element ? event.target.closest('[data-try-on-upload]') : null;
+      if (target ? target !== container.current : !acceptPaste) return;
       const image = Array.from(event.clipboardData?.files ?? []).find(file => file.type.startsWith('image/'));
       if (!image) return;
       event.preventDefault();
-      setCameraError('');
-      onCapture(image);
+      showFile(image);
     }
 
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
-  }, [camera, locked, onCapture]);
+  });
+
+  async function pastePhoto() {
+    if (locked || clipboardRead.current) return;
+    const shortcut = 'Hãy thử dán bằng ⌘V hoặc Ctrl+V.';
+    if (!navigator.clipboard?.read) {
+      setCameraError(`Trình duyệt chưa hỗ trợ nút dán ảnh. ${shortcut}`);
+      return;
+    }
+    const read = new AbortController();
+    clipboardRead.current = read;
+    setReadingClipboard(true);
+    onBusy(true);
+    setCameraError('');
+    try {
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        const format = item.types.find(type => photoFormats.includes(type));
+        if (!format) continue;
+        const blob = await item.getType(format);
+        if (!read.signal.aborted) showFile(new File([blob], 'anh-da-dan', { type: format }));
+        return;
+      }
+      if (!read.signal.aborted) setCameraError('Hãy sao chép ảnh JPG, PNG hoặc WebP rồi dán lại.');
+    } catch {
+      if (!read.signal.aborted) setCameraError(`Không đọc được ảnh từ bộ nhớ tạm. ${shortcut}`);
+    } finally {
+      clipboardRead.current = null;
+      if (!read.signal.aborted) {
+        setReadingClipboard(false);
+        onBusy(false);
+      }
+    }
+  }
 
   function closeCamera() {
     attempt.current++;
@@ -289,6 +382,7 @@ function PhotoCapture({ locked, chooseFile, onCapture, pastePhoto, removePhoto, 
     stream.current = null;
     setCamera('closed');
     setCanCapture(false);
+    onBusy(false);
   }
 
   async function openCamera() {
@@ -300,6 +394,7 @@ function PhotoCapture({ locked, chooseFile, onCapture, pastePhoto, removePhoto, 
 
     const current = ++attempt.current;
     setCamera('opening');
+    onBusy(true);
     try {
       const next = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
       if (current !== attempt.current) {
@@ -337,32 +432,41 @@ function PhotoCapture({ locked, chooseFile, onCapture, pastePhoto, removePhoto, 
       if (current !== attempt.current) return;
       closeCamera();
       if (!blob) setCameraError('Không chụp được ảnh. Hãy chọn ảnh từ thiết bị.');
-      else onCapture(new File([blob], 'anh-camera.jpg', { type: 'image/jpeg' }));
+      else showFile(new File([blob], 'anh-camera.jpg', { type: 'image/jpeg' }));
     }, 'image/jpeg', 0.92);
   }
 
+  const disabled = locked || readingClipboard;
   return (
-    <>
+    <div ref={container} className="try-on-photo" data-try-on-upload onFocus={onActivate} onPointerDown={onActivate}>
+      <input ref={fileInput} type="file" accept={photoFormats.join(',')} hidden disabled={disabled} onChange={event => {
+        showFile(event.currentTarget.files?.[0]);
+        event.currentTarget.value = '';
+      }} />
       {camera === 'closed' ? (
-        <>
-          <div className={removePhoto ? 'try-on-photo' : 'upload-area'}>
-            {removePhoto ? children : <ImagePlus size={36} strokeWidth={1.3} aria-hidden="true" />}
-            <div className="panel-actions try-on-photo-actions">
-              <button type="button" className="button button-secondary" disabled={locked} onClick={() => { setCameraError(''); chooseFile(); }}>
-                <Upload size={16} aria-hidden="true" /> {removePhoto ? 'Đổi ảnh' : 'Chọn ảnh từ thiết bị'}
-              </button>
-              <button type="button" className="button button-secondary" disabled={locked} onClick={openCamera}>
-                <Camera size={16} aria-hidden="true" /> {removePhoto ? 'Chụp lại' : 'Chụp ảnh'}
-              </button>
-              <button type="button" className="button button-secondary" disabled={locked} onClick={() => { setCameraError(''); pastePhoto(); }}>
-                <ClipboardPaste size={16} aria-hidden="true" /> Dán ảnh
-              </button>
-              {removePhoto && <button type="button" className="text-link" disabled={locked} onClick={removePhoto}>Bỏ ảnh</button>}
+        <div className={preview ? 'try-on-photo' : 'upload-area'}>
+          {preview ? (
+            <div className="uploaded-preview">
+              <img key={preview.url} src={preview.url} alt={`${label} đã chọn`} onLoad={() => onLoad(preview.url)} onError={() => {
+                onChange(null);
+                setCameraError(submitErrorMessage('invalid_photo'));
+              }} />
             </div>
-            {!removePhoto && <p className="panel-note">JPG, PNG hoặc WebP, tối đa 10 MB.</p>}
+          ) : <ImagePlus size={36} strokeWidth={1.3} aria-hidden="true" />}
+          <div className="panel-actions try-on-photo-actions">
+            <button type="button" className="button button-secondary" disabled={disabled} onClick={() => { setCameraError(''); fileInput.current?.click(); }}>
+              <Upload size={16} aria-hidden="true" /> {preview ? 'Đổi ảnh' : 'Chọn ảnh từ thiết bị'}
+            </button>
+            <button type="button" className="button button-secondary" disabled={disabled} onClick={openCamera}>
+              <Camera size={16} aria-hidden="true" /> {preview ? 'Chụp lại' : 'Chụp ảnh'}
+            </button>
+            <button type="button" className="button button-secondary" disabled={disabled} onClick={pastePhoto}>
+              <ClipboardPaste size={16} aria-hidden="true" /> Dán ảnh
+            </button>
+            {preview && <button type="button" className="text-link" disabled={disabled} onClick={() => { setCameraError(''); onChange(null); }}>Bỏ ảnh</button>}
           </div>
-          {submitControls}
-        </>
+          {!preview && <p className="panel-note">JPG, PNG hoặc WebP, tối đa 10 MB.</p>}
+        </div>
       ) : (
         <div className="try-on-photo">
           {camera === 'opening' ? <p className="panel-note" role="status">Đang mở camera…</p> : (
@@ -377,6 +481,6 @@ function PhotoCapture({ locked, chooseFile, onCapture, pastePhoto, removePhoto, 
         </div>
       )}
       {cameraError && <p className="feedback" role="alert">{cameraError}</p>}
-    </>
+    </div>
   );
 }

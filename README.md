@@ -18,14 +18,27 @@ Xem [cấu hình Google OAuth cho Supabase](https://supabase.com/docs/guides/aut
 
 ## Thử guốc AI trên Mac
 
-1. Dùng Node.js 22.18 trở lên và Codex CLI 0.172.0. Tạo và đăng nhập một hồ sơ Codex dành riêng cho worker bằng `CODEX_HOME="$HOME/.the-gu-codex" codex login`. Tài khoản Codex cần có quyền dùng công cụ tạo ảnh.
-2. Cấu hình đăng nhập Google như trên. Đặt `TRY_ON_CODEX_HOME` trong `.env.local` thành đường dẫn tuyệt đối tới hồ sơ vừa tạo và dùng `openssl rand -hex 32` để tạo giá trị cho `TRY_ON_WORKER_TOKEN`. Chỉ tiến trình web và worker cần token này.
+1. Dùng Node.js 22.18 trở lên và Antigravity CLI `agy` 1.4.7. Đăng nhập trước trong CLI bằng tài khoản có quyền tạo ảnh.
+2. Cấu hình đăng nhập Google như trên và dùng `openssl rand -hex 32` để tạo giá trị cho `TRY_ON_WORKER_TOKEN` trong `.env.local`. Chỉ tiến trình web và worker cần token này.
 3. Chạy `npm run try-on:worker` ở cửa sổ riêng và khởi động web trên cùng máy. Bật `TRY_ON_ENABLED=true` cho môi trường kiểm thử, khởi động lại web và thử đủ năm mẫu bằng ảnh mẫu. Chỉ bật cờ cho môi trường phục vụ thành viên sau khi kiểm tra đúng mẫu guốc và độ giống ảnh nguồn.
 4. Mở `/thu-guoc` khi đã đăng nhập. Worker chỉ lắng nghe ở `127.0.0.1`. Nếu dùng điện thoại để thử camera, truy cập web qua HTTPS và cập nhật `APP_URL` cùng URL callback OAuth cho origin đó.
 
 Để thử ngay trên Mac khi chưa cấu hình Google, đặt `TRY_ON_ENABLED=true` và `TRY_ON_LOCAL_MODE=true` trong `.env.local`. Chạy `npm run dev` và worker rồi mở `http://127.0.0.1:3000/thu-guoc`. Chế độ này chỉ áp dụng cho web chạy ở chế độ phát triển và được truy cập trực tiếp từ máy đang chạy web.
 
-Worker lưu SQLite và ảnh riêng tư ở `~/.the-gu/try-on` theo mặc định. Ảnh đầu vào được xóa sau lượt thử, ảnh kết quả hết hạn sau 24 giờ. `TRY_ON_DATA_DIR` đổi nơi lưu. Hai biến hạn mức trong `.env.example` tính theo ngày Việt Nam. Khi đóng worker, lượt đang xử lý kết thúc với các ảnh đã hoàn thành và lượt đang chờ tiếp tục khi khởi động lại.
+Google Antigravity gọi song song một subagent `image-generator` cho mỗi mẫu được chọn, kể cả ảnh guốc người dùng tải lên. `TRY_ON_AGY_BIN` chọn đường dẫn tới CLI. `TRY_ON_AGY_HOME` chọn thư mục home đã đăng nhập cho tiến trình CLI. Khi phục vụ thành viên, dùng một tài khoản hệ điều hành riêng cho worker và chạy Antigravity từ hồ sơ của tài khoản đó. Để dùng cấu hình Codex cũ, đặt `TRY_ON_PROVIDER=codex` và `TRY_ON_CODEX_HOME` thành đường dẫn tới hồ sơ Codex đã đăng nhập.
+
+Worker lưu SQLite và ảnh riêng tư ở `~/.the-gu/try-on` theo mặc định. Ảnh đầu vào được xóa sau lượt thử. Kết quả riêng tư hết hạn sau 1 giờ kể từ lúc hoàn tất. Khi cùng tài khoản gửi lại cùng ảnh và lựa chọn mẫu, worker trả các ảnh đã sẵn sàng trong cache và giữ nguyên hạn xem. Lượt dùng cache không tính thêm hạn mức. Ảnh kết quả đăng lên Khám phá được lưu riêng trong SQLite và vẫn hiển thị sau khi lượt thử hết hạn. `TRY_ON_DATA_DIR` đổi nơi lưu. Hai biến hạn mức trong `.env.example` tính theo ngày Việt Nam. Khi đóng worker, lượt đang xử lý kết thúc với các ảnh đã hoàn thành và lượt đang chờ tiếp tục khi khởi động lại.
+
+### Ảnh Khám phá qua Cloudflare R2
+
+1. Dùng bucket `thegu` cho ảnh công khai. Đặt `DISCOVER_R2_ENDPOINT` theo dạng `https://<account-id>.r2.cloudflarestorage.com` và đặt hai khóa `DISCOVER_R2_ACCESS_KEY_ID`, `DISCOVER_R2_SECRET_ACCESS_KEY` có quyền **Object Read & Write** trên bucket.
+2. Chạy `npm run discover:r2:upload`. Lệnh chỉ tải ảnh bài mẫu Khám phá lên `kham-pha/`, dùng mã nội dung trong URL để cập nhật ảnh mà vẫn giữ được cache CDN. Lệnh từ chối tải lên nếu bucket chứa ảnh Thử guốc. Có thể xem danh sách trước bằng `npm run discover:r2:upload -- --dry-run`.
+3. Xác nhận bucket chỉ chứa tài nguyên công khai, gắn custom domain của bạn rồi đặt `DISCOVER_R2_PUBLIC_URL` là origin HTTPS đó và khởi động lại web. Nếu thiếu cấu hình hoặc CDN trả lỗi, trang dùng ảnh cục bộ. [Cache CDN cho Cloudflare R2](https://developers.cloudflare.com/cache/interaction-cloudflare-products/r2/)
+
+### Cache R2 riêng tư cho Thử guốc (tùy chọn)
+
+- Tạo bucket riêng tư `thegu-try-on` và dùng khóa **Object Read & Write** giới hạn cho bucket đó. Đặt `TRY_ON_R2_BUCKET`, `TRY_ON_R2_ACCESS_KEY_ID` và `TRY_ON_R2_SECRET_ACCESS_KEY` cho worker, đặt `TRY_ON_R2_ENDPOINT` cho web và worker, rồi bật `TRY_ON_R2_ENABLED=true` và khởi động lại hai tiến trình. [Quyền R2](https://developers.cloudflare.com/r2/api/tokens/)
+- R2 chỉ nhận bản WebP kết quả. API khóa xem khi hết 1 giờ và worker dọn bản cục bộ cùng bản R2 mỗi phút. Đặt lifecycle 1 ngày cho `try-on/results/` để dọn dự phòng khi worker ngừng chạy. Khi tắt R2, giữ cấu hình bucket và khóa để worker dọn các ảnh đã đồng bộ. [Quy tắc lifecycle R2](https://developers.cloudflare.com/r2/buckets/object-lifecycles/)
 
 ## Tạo lại lớp ảnh kho đồ
 

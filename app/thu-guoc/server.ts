@@ -35,23 +35,43 @@ export async function tryOnOwner() {
   return { id };
 }
 
-export async function tryOnWorker(owner: string, path: string, init?: RequestInit) {
+export function tryOnSameOrigin(request: Request) {
+  const origin = request.headers.get('Origin');
+  const config = getAuthConfig();
+  const expectedUrl = new URL(config?.appUrl ?? request.url);
+  if (!config) expectedUrl.host = request.headers.get('Host') ?? expectedUrl.host;
+  return !origin || origin === expectedUrl.origin;
+}
+
+export async function tryOnWorker(owner: string | null, path: string, init?: RequestInit) {
   const port = process.env.TRY_ON_WORKER_PORT || '3011';
-  if (!/^\d{1,5}$/.test(port)) return tryOnError('unavailable', 503);
+  const token = process.env.TRY_ON_WORKER_TOKEN;
+  if (!/^\d{1,5}$/.test(port) || !token || token.length < 32) return tryOnError('unavailable', 503);
 
   const headers = new Headers(init?.headers);
-  headers.set('Authorization', `Bearer ${process.env.TRY_ON_WORKER_TOKEN}`);
-  headers.set('X-Try-On-Owner', owner);
+  headers.set('Authorization', `Bearer ${token}`);
+  if (owner) headers.set('X-Try-On-Owner', owner);
+  const redirect = init?.redirect === 'manual' ? 'manual' : 'error';
 
   try {
     const response = await fetch(`http://127.0.0.1:${port}${path}`, {
       ...init,
       headers,
       cache: 'no-store',
-      redirect: 'error',
+      redirect,
       signal: AbortSignal.timeout(15_000),
     });
     const responseHeaders = new Headers(cacheHeaders);
+    if (response.status === 302 && redirect === 'manual') {
+      const location = new URL(response.headers.get('Location') ?? '');
+      const endpoint = new URL(process.env.TRY_ON_R2_ENDPOINT ?? '');
+      if (location.protocol !== 'https:' || location.origin !== endpoint.origin || location.username || location.password) {
+        return tryOnError('unavailable', 503);
+      }
+      responseHeaders.set('Location', location.href);
+      responseHeaders.set('Referrer-Policy', 'no-referrer');
+      return new Response(null, { status: 302, headers: responseHeaders });
+    }
     responseHeaders.set('Content-Type', response.headers.get('Content-Type') ?? 'application/json');
     responseHeaders.set('X-Content-Type-Options', 'nosniff');
     return new Response(response.body, { status: response.status, headers: responseHeaders });

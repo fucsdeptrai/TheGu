@@ -29,7 +29,7 @@ Người dùng tạo bản phối theo hai cách. Trong **phối đồ 2D**, h�
 6. Là thành viên, tôi muốn biết cách chọn ảnh thấy rõ hai bàn chân để có kết quả thử guốc dễ nhìn.
 7. Là thành viên, tôi muốn được hướng dẫn chọn ảnh khác khi ảnh có nhiều người, chân bị che hoặc chân nằm ngoài khung.
 8. Là thành viên, tôi muốn thử đủ năm mẫu guốc trên cùng một ảnh và giữ nguyên khuôn mặt, trang phục cùng phần ảnh bên ngoài vùng chân.
-9. Là thành viên, tôi muốn biết toàn bộ ảnh sẽ được gửi cho Codex khi bấm tạo và xem kết quả riêng trước khi quyết định đăng.
+9. Là thành viên, tôi muốn biết toàn bộ ảnh sẽ được gửi cho dịch vụ tạo ảnh khi bấm tạo và xem kết quả riêng trước khi quyết định đăng.
 10. Là thành viên, tôi muốn biết khi nào hết lượt hoặc xử lý gặp lỗi để quyết định thử lại sau hay tiếp tục phối 2D.
 
 ### Đăng bài và tương tác
@@ -47,7 +47,7 @@ Người dùng tạo bản phối theo hai cách. Trong **phối đồ 2D**, h�
 
 - **Thư viện 2D ban đầu** gồm 2 cảnh, 2 vóc dáng minh họa (**Dáng thon** và **Dáng đầy đặn**), 3 áo, 3 quần hoặc váy, 3 phụ kiện và 5 mẫu guốc **Re:Play, Wabi, Sabi, Uy Linh Mộc và Uyển Mộc**. Hai vóc dáng dùng cùng một tư thế đứng, với năm góc từ ngang trái qua chính diện đến ngang phải. Kéo thanh răng nằm ngang để đổi góc. Mỗi món có bản hiển thị phù hợp với cả hai vóc dáng ở đủ năm góc. Dùng tài nguyên sản phẩm hiện có để giữ phom và họa tiết đặc trưng của từng mẫu guốc.
 - **Quyền sử dụng** cho phép khách xem feed và phối 2D. Người dùng có thể tạo tài khoản hoặc đăng nhập bằng Google. Thành viên đăng nhập để thử AI, đăng bài, thả tim, bình luận và báo cáo. Feed xếp bài mới trước, mỗi tài khoản có tối đa một lượt tim trên mỗi bài.
-- **Ảnh cá nhân** chỉ được dùng trong lượt xử lý. Kết quả xem trước ở chế độ riêng tư, hết hạn sau 24 giờ và chỉ xuất hiện trên feed khi người dùng xác nhận đăng.
+- **Ảnh cá nhân** chỉ được dùng trong lượt xử lý. Kết quả xem trước ở chế độ riêng tư, có thể dùng lại trong 1 giờ khi cùng tài khoản gửi cùng ảnh và chỉ xuất hiện trên feed khi người dùng xác nhận đăng.
 - **Ra mắt** với phối 2D, feed và bài mẫu của Gót Mộc. AI có thể tiếp tục thử nội bộ nếu kết quả còn sai phom hoặc họa tiết trên một trong năm mẫu. Khi mở cho cộng đồng, AI miễn phí với hạn mức theo tài khoản và toàn hệ thống.
 
 ## Ngoài phạm vi bản đầu

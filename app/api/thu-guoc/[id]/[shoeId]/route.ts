@@ -1,13 +1,23 @@
 import { shoes } from '../../../../catalog';
-import { jobIdPattern } from '../../../../thu-guoc/contracts';
-import { tryOnError, tryOnOwner, tryOnWorker } from '../../../../thu-guoc/server';
+import { customShoeId, jobIdPattern } from '../../../../thu-guoc/contracts';
+import { tryOnError, tryOnOwner, tryOnSameOrigin, tryOnWorker } from '../../../../thu-guoc/server';
 
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string; shoeId: string }> }) {
+type Context = { params: Promise<{ id: string; shoeId: string }> };
+
+async function result(request: Request, { params }: Context) {
   const owner = await tryOnOwner();
   if (owner instanceof Response) return owner;
   const { id, shoeId } = await params;
-  if (!jobIdPattern.test(id) || !shoes.some(shoe => shoe.id === shoeId)) {
+  if (!jobIdPattern.test(id) || (shoeId !== customShoeId && !shoes.some(shoe => shoe.id === shoeId))) {
     return tryOnError('not_found', 404);
   }
-  return tryOnWorker(owner.id, `/jobs/${id}/${shoeId}`);
+  if (request.method === 'POST') {
+    if (!tryOnSameOrigin(request)) return tryOnError('forbidden', 403);
+    return tryOnWorker(owner.id, `/jobs/${id}/${shoeId}`, { method: 'POST' });
+  }
+  const local = new URL(request.url).searchParams.get('local') === '1';
+  return tryOnWorker(owner.id, `/jobs/${id}/${shoeId}${local ? '?local=1' : ''}`, { redirect: local ? 'error' : 'manual' });
 }
+
+export const GET = result;
+export const POST = result;

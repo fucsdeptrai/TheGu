@@ -2,33 +2,52 @@
 
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type PointerEvent } from 'react';
 import Link from 'next/link';
-import { ChevronDown, Grid2X2, Heart, ListFilter, Maximize2, MessageCircle, Rows2, X } from 'lucide-react';
-import { collections, gotMocProfileUrl, samplePosts, shoeLink } from './catalog';
+import { ChevronDown, Grid2X2, Heart, ListFilter, MessageCircle, Rows2, X } from 'lucide-react';
+import { collections, gotMocProfileUrl, samplePosts, shoeLink, shoes, type Shoe } from './catalog';
+import { customShoeId, customShoeName, type PublishedTryOnPost } from './thu-guoc/contracts';
 
-type Filter = 'Tất cả' | (typeof collections)[number];
-type Post = (typeof samplePosts)[number];
-const filters: readonly Filter[] = ['Tất cả', ...collections];
+const filters = ['Tất cả', ...collections, 'Custom'] as const;
+type Filter = (typeof filters)[number];
+type Post = {
+  id: string;
+  date: string;
+  shoe?: Shoe;
+  image: string;
+  alt: string;
+  title: string;
+  caption?: string;
+  published?: boolean;
+};
 const formatDate = new Intl.DateTimeFormat('vi-VN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
-export function CommunityFeed() {
+export function CommunityFeed({ imageUrls, published }: { imageUrls: Record<string, string>; published: PublishedTryOnPost[] }) {
   const [filter, setFilter] = useState<Filter>('Tất cả');
-  const [view, setView] = useState<'list' | 'grid'>('list');
+  const [view, setView] = useState<'list' | 'grid'>('grid');
   const [selectedPost, setSelectedPost] = useState<Post | null>(null);
   const [likes, setLikes] = useState<Record<string, boolean>>({});
   const [comments, setComments] = useState<Record<string, string[]>>({});
   const preview = useRef<HTMLDialogElement>(null);
   const previewTrigger = useRef<HTMLButtonElement>(null);
-  const posts = samplePosts.filter(post => filter === 'Tất cả' || post.shoe.collection === filter);
+  const memberPosts: Post[] = published.map(post => {
+    const shoe = shoes.find(shoe => shoe.id === post.shoeId);
+    const title = post.shoeId === customShoeId ? 'Thử guốc tự chọn' : `Thử guốc ${shoe?.name}`;
+    return { id: post.id, date: new Date(post.createdAt).toISOString(), shoe, image: `/api/kham-pha/${post.id}`, alt: title, title, published: true };
+  });
+  const posts: Post[] = [...memberPosts, ...samplePosts]
+    .filter(post => filter === 'Tất cả' || (post.shoe?.collection ?? 'Custom') === filter)
+    .sort((first, second) => Date.parse(second.date) - Date.parse(first.date));
 
   useEffect(() => {
     if (selectedPost) preview.current?.showModal();
   }, [selectedPost]);
 
-  function renderPost(post: Post) {
+  function renderPost(post: Post, eager: boolean) {
     return (
       <PostCard
         key={post.id}
         post={post}
+        imageUrl={imageUrls[post.image]}
+        eager={eager}
         liked={Boolean(likes[post.id])}
         comments={comments[post.id] ?? []}
         onLike={() => setLikes(current => ({ ...current, [post.id]: !current[post.id] }))}
@@ -58,18 +77,18 @@ export function CommunityFeed() {
           </button>
         </div>
       </header>
-      {view === 'list' ? (
-        <div className="feed-grid">{posts.map(renderPost)}</div>
+      {posts.length === 0 ? <p className="panel-note">Chưa có bài đăng trong mục này.</p> : view === 'list' ? (
+        <div className="feed-grid">{posts.map((post, index) => renderPost(post, index === 0))}</div>
       ) : (
         <>
           <div className="feed-gallery">
             {posts.map(post => (
-              <button key={post.id} type="button" className="gallery-tile" aria-haspopup="dialog" onClick={event => {
+              <button key={post.id} type="button" className="gallery-tile" aria-label={post.published ? post.title : undefined} aria-haspopup="dialog" onClick={event => {
                 previewTrigger.current = event.currentTarget;
                 setSelectedPost(post);
               }}>
-                <img src={post.image} alt={post.alt} loading={post === posts[0] ? 'eager' : 'lazy'} />
-                <span><Maximize2 size={16} aria-hidden="true" /></span>
+                <PostImage post={post} imageUrl={imageUrls[post.image]} eager={post === posts[0]} />
+                <span className="gallery-tile-title">{post.title}</span>
               </button>
             ))}
           </div>
@@ -84,7 +103,7 @@ export function CommunityFeed() {
                   <X size={23} strokeWidth={1.65} aria-hidden="true" />
                 </button>
               </div>
-              {renderPost(selectedPost)}
+              {renderPost(selectedPost, true)}
             </dialog>
           )}
         </>
@@ -93,8 +112,28 @@ export function CommunityFeed() {
   );
 }
 
-function PostCard({ post, liked, comments, onLike, onComment }: {
+function PostImage({ post, imageUrl, eager, className }: {
   post: Post;
+  imageUrl?: string;
+  eager: boolean;
+  className?: string;
+}) {
+  const [useLocalImage, setUseLocalImage] = useState(false);
+  const src = !useLocalImage && imageUrl ? imageUrl : post.image;
+  return (
+    <img className={className} src={src} alt={post.alt} loading={eager ? 'eager' : 'lazy'}
+      fetchPriority={eager ? 'high' : undefined}
+      ref={image => {
+        if (src !== post.image && image?.complete && !image.naturalWidth) setUseLocalImage(true);
+      }}
+      onError={src === post.image ? undefined : () => setUseLocalImage(true)} />
+  );
+}
+
+function PostCard({ post, imageUrl, eager, liked, comments, onLike, onComment }: {
+  post: Post;
+  imageUrl?: string;
+  eager: boolean;
   liked: boolean;
   comments: string[];
   onLike: () => void;
@@ -109,6 +148,7 @@ function PostCard({ post, liked, comments, onLike, onComment }: {
   const returnFocus = useRef<HTMLButtonElement>(null);
   const swipeStart = useRef<number | null>(null);
   const swiped = useRef(false);
+  const date = <time dateTime={post.date}>{formatDate.format(new Date(post.date))}</time>;
 
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -167,13 +207,17 @@ function PostCard({ post, liked, comments, onLike, onComment }: {
   return (
     <article className="post-card">
       <header className="post-byline">
-        <a className="post-author" href={gotMocProfileUrl} aria-label="Hồ sơ Gót Mộc">
-          <img src="/got-moc/bieu-tuong.webp" alt="" width={44} height={44} />
-          <span><strong>Gót Mộc</strong><time dateTime={post.date}>{formatDate.format(new Date(post.date))}</time></span>
-        </a>
-        <a className="post-shoe" href={shoeLink(post.shoe.id)}>{post.shoe.name}</a>
+        {post.published ? (
+          <div className="post-author"><span><strong>Thành viên</strong>{date}</span></div>
+        ) : (
+          <a className="post-author" href={gotMocProfileUrl} aria-label="Hồ sơ Gót Mộc">
+            <img src="/got-moc/bieu-tuong.webp" alt="" width={44} height={44} />
+            <span><strong>Gót Mộc</strong>{date}</span>
+          </a>
+        )}
+        {post.shoe ? <a className="post-shoe" href={shoeLink(post.shoe.id)}>{post.shoe.name}</a> : <span>{customShoeName}</span>}
       </header>
-      <img className="post-image" src={post.image} alt={post.alt} loading={post.id === samplePosts[0].id ? 'eager' : 'lazy'} />
+      <PostImage post={post} imageUrl={imageUrl} eager={eager} className="post-image" />
       <div className="post-body">
         <div className="post-actions">
           <button type="button" aria-label={liked ? 'Bỏ thích' : 'Thích'} aria-pressed={liked} onClick={onLike}>
@@ -185,7 +229,7 @@ function PostCard({ post, liked, comments, onLike, onComment }: {
           </button>
         </div>
         <h3>{post.title}</h3>
-        <p>{post.caption}</p>
+        {post.caption && <p>{post.caption}</p>}
         {comments.length > 0 && (
           <ul className="comments-preview">
             {comments.slice(-2).map((text, index) => <li key={index}><strong>Bạn</strong> {text}</li>)}

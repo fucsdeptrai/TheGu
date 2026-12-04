@@ -20,7 +20,6 @@ export default async function TryOnPage({ searchParams }: {
     <div className="wrap subpage try-on-page">
       <header className="page-heading">
         <h1>Thử guốc AI</h1>
-        <p>Thử cả năm mẫu guốc Gót Mộc trên một ảnh của bạn.</p>
       </header>
       <TryOn shoes={orderedShoes} access={access} initialJobId={initialJobId} />
     </div>
