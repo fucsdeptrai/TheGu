@@ -1,17 +1,16 @@
 import { CommunityFeed } from './community-feed';
 import { discoverImageUrls } from './discover-images.mjs';
-import type { PublishedTryOnPost } from './thu-guoc/contracts';
-import { tryOnWorker } from './thu-guoc/server';
+
+// Read the CDN origin and signed-in header with runtime configuration.
+export const dynamic = 'force-dynamic';
 
 const imageUrls = discoverImageUrls();
 
-export default async function HomePage() {
-  const response = await tryOnWorker(null, '/posts');
-  const published: PublishedTryOnPost[] = response.ok ? await response.json() : [];
+export default function HomePage() {
   return (
     <div className="feed-page">
       <div className="feed-wrap">
-        <CommunityFeed imageUrls={imageUrls} published={published} />
+        <CommunityFeed imageUrls={imageUrls} />
       </div>
     </div>
   );

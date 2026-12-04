@@ -20,9 +20,10 @@ type Post = {
 };
 const formatDate = new Intl.DateTimeFormat('vi-VN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
-export function CommunityFeed({ imageUrls, published }: { imageUrls: Record<string, string>; published: PublishedTryOnPost[] }) {
+export function CommunityFeed({ imageUrls }: { imageUrls: Record<string, string> }) {
   const [filter, setFilter] = useState<Filter>('Tất cả');
   const [view, setView] = useState<'list' | 'grid'>('grid');
+  const [published, setPublished] = useState<PublishedTryOnPost[]>([]);
   const [selectedPost, setSelectedPost] = useState<Post | null>(null);
   const [likes, setLikes] = useState<Record<string, boolean>>({});
   const [comments, setComments] = useState<Record<string, string[]>>({});
@@ -36,6 +37,24 @@ export function CommunityFeed({ imageUrls, published }: { imageUrls: Record<stri
   const posts: Post[] = [...memberPosts, ...samplePosts]
     .filter(post => filter === 'Tất cả' || (post.shoe?.collection ?? 'Custom') === filter)
     .sort((first, second) => Date.parse(second.date) - Date.parse(first.date));
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadPublishedPosts() {
+      try {
+        const response = await fetch('/api/kham-pha', { signal: controller.signal });
+        if (!response.ok) return;
+        const posts: PublishedTryOnPost[] = await response.json();
+        if (!controller.signal.aborted && Array.isArray(posts)) setPublished(posts);
+      } catch {
+        // The catalog is still available when community posts cannot be loaded.
+      }
+    }
+
+    void loadPublishedPosts();
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     if (selectedPost) preview.current?.showModal();
