@@ -1,5 +1,6 @@
 import { bytesPerMiB, jobIdPattern, tryOnRequestLimit } from '../../thu-guoc/contracts';
 import { getTryOnSettings, tryOnError, tryOnOwner, tryOnSameOrigin, tryOnWorker } from '../../thu-guoc/server';
+import { getWorkerConnection } from '../../thu-guoc/worker-connection';
 
 export const runtime = 'nodejs';
 
@@ -9,7 +10,8 @@ export async function POST(request: Request) {
 
   if (!tryOnSameOrigin(request)) return tryOnError('forbidden', 403);
 
-  const settings = await getTryOnSettings();
+  const { connection } = await getWorkerConnection();
+  const settings = await getTryOnSettings(connection);
   if (!settings?.enabled) return tryOnError('unavailable', 503);
   const photoLimit = settings.photoLimitMb * bytesPerMiB;
   const requestLimit = tryOnRequestLimit(photoLimit);
@@ -64,5 +66,5 @@ export async function POST(request: Request) {
   if (shoeIds !== null) upload.set('shoeIds', shoeIds);
   if (shoePhoto) upload.set('shoePhoto', shoePhoto, 'shoe');
 
-  return tryOnWorker(owner.id, '/jobs', { method: 'POST', body: upload });
+  return tryOnWorker(owner.id, '/jobs', { method: 'POST', body: upload }, connection);
 }

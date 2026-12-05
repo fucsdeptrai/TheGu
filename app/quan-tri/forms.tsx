@@ -3,8 +3,38 @@
 import { useActionState, useState } from 'react';
 import { Save, Trash2 } from 'lucide-react';
 import { maxPhotoLimitMb, photoFormatLabels, type TryOnSettings } from '../thu-guoc/contracts';
-import { deleteExplorePost, saveTryOnSettings } from './actions';
+import { deleteExplorePost, saveTryOnSettings, saveWorkerConnection } from './actions';
 import styles from './admin.module.css';
+
+export function WorkerConnectionForm({ origin, canSave }: { origin: string; canSave: boolean }) {
+  const [state, action, pending] = useActionState(saveWorkerConnection, {});
+  const [url, setUrl] = useState(origin);
+
+  return (
+    <form className={styles.settingsForm} action={action}>
+      <fieldset className={styles.fields} disabled={pending}>
+        <label className={styles.connectionField}>
+          <span>URL worker</span>
+          <input type="url" name="origin" required maxLength={300} value={url} placeholder="https://…trycloudflare.com"
+            autoComplete="off" spellCheck={false} onChange={event => setUrl(event.target.value)} />
+        </label>
+        <label className={styles.connectionField}>
+          <span>Token worker</span>
+          <input type="password" name="token" autoComplete="new-password" minLength={32} maxLength={256}
+            required={!origin || url.trim().replace(/\/$/, '') !== origin} aria-describedby="worker-token-help" />
+        </label>
+        <p id="worker-token-help" className="panel-note">Dùng token đang đặt trên máy chạy worker. Khi giữ nguyên URL, có thể để trống để dùng token đã lưu.</p>
+      </fieldset>
+      <div className="panel-actions">
+        <button className="button" disabled={pending || !canSave}>
+          <Save size={17} aria-hidden="true" /> {pending ? 'Đang kiểm tra…' : 'Kiểm tra và lưu'}
+        </button>
+        {state.success && <p className="panel-note" role="status">{state.success}</p>}
+      </div>
+      {state.error && <p className="feedback" role="alert">{state.error}</p>}
+    </form>
+  );
+}
 
 export function SettingsForm({ settings }: { settings: TryOnSettings }) {
   const [state, action, pending] = useActionState(saveTryOnSettings, {});

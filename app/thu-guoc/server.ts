@@ -3,33 +3,14 @@ import { getAuthConfig } from '../auth/config';
 import { createAuthClient } from '../auth/server';
 import { communityAuthorName } from '../community-contracts';
 import { defaultTryOnSettings, validTryOnSettings, type TryOnSettings } from './contracts';
+import { getWorkerConnection, type WorkerConnection } from './worker-connection';
 
 const cacheHeaders = { 'Cache-Control': 'private, no-store' };
 const localHost = /^(?:localhost|127\.0\.0\.1)(?::\d+)?$/;
 const localOwner = '00000000-0000-4000-8000-000000000001';
 
-function tryOnWorkerOrigin() {
-  const remote = process.env.TRY_ON_WORKER_URL;
-  if (remote) {
-    const url = URL.parse(remote);
-    if (url?.protocol === 'https:' && !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash) {
-      return url.origin;
-    }
-    return null;
-  }
-
-  if (process.env.VERCEL === '1') return null;
-  const port = process.env.TRY_ON_WORKER_PORT || '3011';
-  return /^\d{1,5}$/.test(port) && Number(port) > 0 && Number(port) <= 65_535 ? `http://127.0.0.1:${port}` : null;
-}
-
-export function tryOnConfigured() {
-  return (process.env.TRY_ON_WORKER_TOKEN?.length ?? 0) >= 32 && Boolean(tryOnWorkerOrigin());
-}
-
-export async function getTryOnSettings(): Promise<TryOnSettings | null> {
-  if (!tryOnConfigured()) return null;
-  const response = await tryOnWorker(null, '/settings');
+export async function getTryOnSettings(connection?: WorkerConnection | null): Promise<TryOnSettings | null> {
+  const response = await tryOnWorker(null, '/settings', { signal: AbortSignal.timeout(6_000) }, connection);
   const data = response.ok ? await response.json().catch(() => null) : null;
   if (data?.settings === null) return defaultTryOnSettings(process.env.TRY_ON_ENABLED === 'true');
   return validTryOnSettings(data?.settings) ? data.settings : null;
@@ -56,7 +37,6 @@ export async function tryOnOwner() {
   const auth = await client?.auth.getClaims();
   const id = auth?.data?.claims.sub ?? (await tryOnLocalMode() ? localOwner : null);
   if (!id) return tryOnError('login_required', 401);
-  if (!tryOnConfigured()) return tryOnError('unavailable', 503);
   return { id, authorName: communityAuthorName(auth?.data?.claims.user_metadata?.full_name) };
 }
 
@@ -68,23 +48,22 @@ export function tryOnSameOrigin(request: Request) {
   return !origin || origin === expectedUrl.origin;
 }
 
-export async function tryOnWorker(owner: string | null, path: string, init?: RequestInit) {
-  const origin = tryOnWorkerOrigin();
-  const token = process.env.TRY_ON_WORKER_TOKEN;
-  if (!origin || !token || token.length < 32) return tryOnError('unavailable', 503);
+export async function tryOnWorker(owner: string | null, path: string, init?: RequestInit, connection?: WorkerConnection | null) {
+  const worker = connection === undefined ? (await getWorkerConnection()).connection : connection;
+  if (!worker) return tryOnError('unavailable', 503);
 
   const headers = new Headers(init?.headers);
-  headers.set('Authorization', `Bearer ${token}`);
+  headers.set('Authorization', `Bearer ${worker.token}`);
   if (owner) headers.set('X-Try-On-Owner', owner);
   const redirect = init?.redirect === 'manual' ? 'manual' : 'error';
 
   try {
-    const response = await fetch(`${origin}${path}`, {
+    const response = await fetch(`${worker.origin}${path}`, {
       ...init,
       headers,
       cache: 'no-store',
       redirect,
-      signal: AbortSignal.timeout(15_000),
+      signal: init?.signal ?? AbortSignal.timeout(15_000),
     });
     const responseHeaders = new Headers(cacheHeaders);
     if (response.status === 302 && redirect === 'manual') {

@@ -41,7 +41,9 @@ Vercel Functions giới hạn request mặc định ở 4,5 MB, tính cả ảnh
 
 Đăng nhập bằng Google với `nbkfucs@gmail.com`, rồi mở **Tài khoản → Quản trị** (`/quan-tri`). Khởi động lại worker sau khi cập nhật để worker tạo bảng mới trên SQLite hiện có. Khi đã kết nối, trang Quản trị cho phép bật hoặc tắt lượt tạo ảnh mới, đặt giới hạn từ 1 đến 25 MB mỗi ảnh, chọn định dạng JPG, PNG và WebP, và xoá bài khỏi Khám phá.
 
-Cấu hình lưu trong SQLite của worker. `TRY_ON_ENABLED` đặt trạng thái mặc định trước lần lưu đầu tiên. Trình duyệt giảm dung lượng ảnh lớn trước khi gửi để phù hợp với giới hạn request của Vercel. URL và token kết nối worker vẫn được cấp qua biến môi trường.
+Cấu hình tạo ảnh lưu trong SQLite của worker. `TRY_ON_ENABLED` đặt trạng thái mặc định trước lần lưu đầu tiên. Trình duyệt giảm dung lượng ảnh lớn trước khi gửi để phù hợp với giới hạn request của Vercel.
+
+Để sửa URL và token ngay trong mục **Sửa kết nối worker**, chạy migration [tạo bảng kết nối](supabase/migrations/20261205000100_try_on_worker_connection.sql) trong Supabase SQL Editor một lần. Thêm `SUPABASE_SECRET_KEY` vào môi trường Production trên Vercel rồi redeploy. Dùng URL HTTPS từ Cloudflare Quick Tunnel, hoặc đặt `TRY_ON_WORKER_HOST` bằng tên miền HTTPS của worker do bạn quản lý. Nhập token giống `TRY_ON_WORKER_TOKEN` trên máy chạy worker. Trang kiểm tra kết nối trước khi lưu vào Supabase và áp dụng ngay sau khi lưu. Khi chưa lưu trên trang Quản trị, web dùng URL và token từ biến môi trường.
 
 ### Ảnh Khám phá qua Cloudflare R2
 

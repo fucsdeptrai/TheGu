@@ -5,8 +5,9 @@ import { ArrowUpRight, Images, Settings2 } from 'lucide-react';
 import { getAdminUser } from '../auth/admin';
 import { samplePosts, shoes } from '../catalog';
 import { customShoeId, type ExplorePosts } from '../thu-guoc/contracts';
-import { getTryOnSettings, tryOnConfigured, tryOnWorker } from '../thu-guoc/server';
-import { DeletePostForm, SettingsForm } from './forms';
+import { getTryOnSettings, tryOnWorker } from '../thu-guoc/server';
+import { getWorkerConnection, type WorkerConnection } from '../thu-guoc/worker-connection';
+import { DeletePostForm, SettingsForm, WorkerConnectionForm } from './forms';
 import styles from './admin.module.css';
 
 export const metadata: Metadata = { title: 'Quản trị', robots: { index: false, follow: false } };
@@ -14,9 +15,8 @@ export const dynamic = 'force-dynamic';
 
 const dateFormat = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium' });
 
-async function loadPosts(): Promise<ExplorePosts | null> {
-  if (!tryOnConfigured()) return null;
-  const response = await tryOnWorker(null, '/posts?catalog=1');
+async function loadPosts(connection: WorkerConnection | null): Promise<ExplorePosts | null> {
+  const response = await tryOnWorker(null, '/posts?catalog=1', { signal: AbortSignal.timeout(6_000) }, connection);
   const data = response.ok ? await response.json().catch(() => null) : null;
   return Array.isArray(data?.posts) && Array.isArray(data.hiddenSampleIds) ? data : null;
 }
@@ -24,7 +24,8 @@ async function loadPosts(): Promise<ExplorePosts | null> {
 export default async function AdminPage() {
   const user = await getAdminUser();
   if (!user) notFound();
-  const [settings, feed] = await Promise.all([getTryOnSettings(), loadPosts()]);
+  const { connection, storage } = await getWorkerConnection();
+  const [settings, feed] = await Promise.all([getTryOnSettings(connection), loadPosts(connection)]);
   const memberPosts = (feed?.posts ?? []).map(post => ({
     id: post.id,
     title: post.shoeId === customShoeId ? 'Thử guốc tự chọn' : `Thử guốc ${shoes.find(shoe => shoe.id === post.shoeId)?.name ?? 'AI'}`,
@@ -50,13 +51,18 @@ export default async function AdminPage() {
         <section className="panel" aria-labelledby="admin-settings">
           <h2 id="admin-settings" className={styles.sectionTitle}><Settings2 size={21} aria-hidden="true" /> Thử guốc AI</h2>
           <p className={styles.connection} data-connected={Boolean(settings)} role="status">
-            {settings ? 'Worker đã kết nối' : tryOnConfigured() ? 'Chưa kết nối được worker' : 'Worker chưa được cấu hình'}
+            {settings ? 'Worker đã kết nối' : connection ? 'Chưa kết nối được worker' : 'Worker chưa được cấu hình'}
           </p>
-          {settings ? <SettingsForm settings={settings} /> : (
-            <p className="panel-note">
-              Kiểm tra <code>TRY_ON_WORKER_URL</code>, <code>TRY_ON_WORKER_TOKEN</code> và đảm bảo worker đang chạy bản mới.
-            </p>
-          )}
+          <details className={styles.connectionDetails} open={!settings}>
+            <summary>Sửa kết nối worker</summary>
+            <WorkerConnectionForm origin={connection?.origin.startsWith('https:') ? connection.origin : ''}
+              canSave={storage === 'ready'} />
+            {storage !== 'ready' && <p className="panel-note">
+              {storage === 'unconfigured' ? 'Đặt SUPABASE_SECRET_KEY trên Vercel để bật lưu cấu hình tại đây.' :
+                'Chưa đọc được nơi lưu cấu hình. Kiểm tra bảng try_on_worker_connection và khóa máy chủ Supabase.'}
+            </p>}
+          </details>
+          {settings && <SettingsForm settings={settings} />}
         </section>
         <section className="panel" aria-labelledby="admin-posts">
           <header className={styles.postsHeader}>

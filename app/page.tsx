@@ -5,7 +5,7 @@ import { CommunityFeed } from './community-feed';
 import { discoverImageUrls } from './discover-images.mjs';
 import { ExploreHero } from './explore-hero';
 import { explorePhotoCookie } from './explore-photos';
-import { tryOnConfigured } from './thu-guoc/server';
+import { workerMayBeConfigured } from './thu-guoc/worker-connection';
 
 // Read the CDN origin and signed-in header with runtime configuration.
 export const dynamic = 'force-dynamic';
@@ -20,7 +20,7 @@ export default async function HomePage() {
     <div className="feed-page">
       <div className="feed-wrap">
         <ExploreHero photoId={photoId} />
-        <CommunityFeed key={user?.id ?? 'guest'} imageUrls={imageUrls} signedIn={Boolean(user)} workerConfigured={tryOnConfigured()} />
+        <CommunityFeed key={user?.id ?? 'guest'} imageUrls={imageUrls} signedIn={Boolean(user)} workerConfigured={workerMayBeConfigured()} />
       </div>
       <BackToTop />
     </div>

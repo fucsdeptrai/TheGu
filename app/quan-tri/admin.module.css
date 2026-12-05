@@ -44,6 +44,19 @@
 
 .connection[data-connected='true']::before { background: var(--olive); }
 
+.connectionDetails {
+  padding-block: .2rem .7rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.connectionDetails summary {
+  padding-block: .65rem;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.connectionDetails > p { margin-top: .7rem; }
+
 .settingsForm, .fields {
   display: grid;
   gap: .85rem;
@@ -71,14 +84,15 @@
   accent-color: var(--accent);
 }
 
-.limit {
+.limit, .connectionField {
   display: grid;
   gap: .35rem;
   font-weight: 600;
 }
 
-.limit input {
-  width: 7rem;
+.limit input, .connectionField input {
+  width: 100%;
+  min-width: 0;
   min-height: 44px;
   padding: .4rem .65rem;
   border: 1px solid var(--line);
@@ -87,6 +101,8 @@
   background: var(--paper);
   font: inherit;
 }
+
+.limit input { width: 7rem; }
 
 .formats legend { font-weight: 600; }
 .formats > div { display: flex; flex-wrap: wrap; gap: 0 .95rem; }
