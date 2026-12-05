@@ -1,9 +1,11 @@
 import { cookies } from 'next/headers';
+import { getAuthUser } from './auth/server';
 import { BackToTop } from './back-to-top';
 import { CommunityFeed } from './community-feed';
 import { discoverImageUrls } from './discover-images.mjs';
 import { ExploreHero } from './explore-hero';
 import { explorePhotoCookie } from './explore-photos';
+import { tryOnConfigured } from './thu-guoc/server';
 
 // Read the CDN origin and signed-in header with runtime configuration.
 export const dynamic = 'force-dynamic';
@@ -11,13 +13,14 @@ export const dynamic = 'force-dynamic';
 const imageUrls = discoverImageUrls();
 
 export default async function HomePage() {
-  const photoId = (await cookies()).get(explorePhotoCookie)?.value;
+  const [cookieStore, user] = await Promise.all([cookies(), getAuthUser()]);
+  const photoId = cookieStore.get(explorePhotoCookie)?.value;
 
   return (
     <div className="feed-page">
       <div className="feed-wrap">
         <ExploreHero photoId={photoId} />
-        <CommunityFeed imageUrls={imageUrls} />
+        <CommunityFeed key={user?.id ?? 'guest'} imageUrls={imageUrls} signedIn={Boolean(user)} workerConfigured={tryOnConfigured()} />
       </div>
       <BackToTop />
     </div>

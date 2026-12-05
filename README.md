@@ -29,11 +29,19 @@ Google Antigravity gọi song song một subagent `image-generator` cho mỗi m�
 
 Worker lưu SQLite và ảnh riêng tư ở `~/.the-gu/try-on` theo mặc định. Ảnh đầu vào được xóa sau lượt thử. Kết quả riêng tư hết hạn sau 1 giờ kể từ lúc hoàn tất. Khi cùng tài khoản gửi lại cùng ảnh và lựa chọn mẫu, worker trả các ảnh đã sẵn sàng trong cache và giữ nguyên hạn xem. Lượt dùng cache không tính thêm hạn mức. Ảnh kết quả đăng lên Khám phá được lưu riêng trong SQLite và vẫn hiển thị sau khi lượt thử hết hạn. `TRY_ON_DATA_DIR` đổi nơi lưu. Hai biến hạn mức trong `.env.example` tính theo ngày Việt Nam. Khi đóng worker, lượt đang xử lý kết thúc với các ảnh đã hoàn thành và lượt đang chờ tiếp tục khi khởi động lại.
 
+Khám phá dùng cùng worker và SQLite để lưu bình luận, trả lời, lượt thích và thông báo theo tài khoản. Khởi động lại worker sau khi cập nhật để tự thêm các bảng vào cơ sở dữ liệu hiện có. Bài mới hiển thị tên Google đã dùng khi đăng. Các bài cũ còn liên kết với lượt thử được khôi phục chủ bài để nhận thông báo. Tương tác hoạt động khi worker và đăng nhập Google được cấu hình, kể cả khi tắt tạo ảnh bằng `TRY_ON_ENABLED=false`.
+
 ### Dùng Thử guốc AI trên Vercel
 
 Chạy worker trên máy có Antigravity CLI đã đăng nhập và ổ đĩa bền vững. Để worker tiếp tục lắng nghe ở `127.0.0.1`, dùng reverse proxy hoặc tunnel có HTTPS trên máy đó. Trên Vercel, đặt `TRY_ON_WORKER_URL` là origin HTTPS của worker, `TRY_ON_WORKER_TOKEN` giống worker, `TRY_ON_ENABLED=true` và `APP_URL` là origin HTTPS của web. Cấu hình Google theo mục trên rồi redeploy. Vercel gửi token từ server khi gọi worker.
 
 Vercel Functions giới hạn request mặc định ở 4,5 MB, tính cả ảnh người và ảnh guốc nếu gửi chung. [Giới hạn tải lên của Vercel](https://vercel.com/docs/functions/limitations#request-body-size)
+
+### Quản trị The Gu
+
+Đăng nhập bằng Google với `nbkfucs@gmail.com`, rồi mở **Tài khoản → Quản trị** (`/quan-tri`). Khởi động lại worker sau khi cập nhật để worker tạo bảng mới trên SQLite hiện có. Khi đã kết nối, trang Quản trị cho phép bật hoặc tắt lượt tạo ảnh mới, đặt giới hạn từ 1 đến 25 MB mỗi ảnh, chọn định dạng JPG, PNG và WebP, và xoá bài khỏi Khám phá.
+
+Cấu hình lưu trong SQLite của worker. `TRY_ON_ENABLED` đặt trạng thái mặc định trước lần lưu đầu tiên. Trình duyệt giảm dung lượng ảnh lớn trước khi gửi để phù hợp với giới hạn request của Vercel. URL và token kết nối worker vẫn được cấp qua biến môi trường.
 
 ### Ảnh Khám phá qua Cloudflare R2
 

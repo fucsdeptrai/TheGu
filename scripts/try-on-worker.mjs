@@ -7,10 +7,11 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { shoes, shoeImage } from '../app/catalog.ts';
-import { customShoeId, jobIdPattern, photoFormats, photoLimit, tryOnRequestLimit } from '../app/thu-guoc/contracts.ts';
+import { bytesPerMiB, customShoeId, defaultTryOnSettings, jobIdPattern, tryOnRequestLimit, validTryOnSettings } from '../app/thu-guoc/contracts.ts';
 import { discardAntigravityConversation, renderAntigravityBatch } from './try-on-antigravity.mjs';
 import { CodexImageError, discardCodexImages, renderShoe } from './try-on-codex.mjs';
 import { createTryOnR2 } from './try-on-r2.mjs';
+import { openCommunityStore, readAction, requestAuthor } from './community-store.mjs';
 
 const token = process.env.TRY_ON_WORKER_TOKEN;
 const provider = process.env.TRY_ON_PROVIDER || 'antigravity';
@@ -82,12 +83,25 @@ db.exec(`
     image BLOB NOT NULL,
     UNIQUE (job_id, shoe_id)
   );
+  CREATE TABLE IF NOT EXISTS try_on_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    settings TEXT NOT NULL
+  );
 `);
 if (!db.prepare('PRAGMA table_info(jobs)').all().some(column => column.name === 'photo_key')) {
   db.exec('ALTER TABLE jobs ADD COLUMN photo_key TEXT');
 }
 if (!db.prepare('PRAGMA table_info(slots)').all().some(column => column.name === 'r2_status')) {
   db.exec('ALTER TABLE slots ADD COLUMN r2_status TEXT');
+}
+const community = openCommunityStore(db, sendJson);
+const storedSettings = db.prepare('SELECT settings FROM try_on_settings WHERE id = 1');
+const saveSettings = db.prepare('INSERT INTO try_on_settings VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET settings = excluded.settings');
+const removedSlot = db.prepare('SELECT 1 FROM removed_posts WHERE job_id = ? AND shoe_id = ?');
+
+function readSettings() {
+  const row = storedSettings.get();
+  return row ? JSON.parse(row.settings) : null;
 }
 
 const jobById = db.prepare('SELECT * FROM jobs WHERE id = ? AND owner = ? AND (expires_at IS NULL OR expires_at > ?)');
@@ -98,8 +112,10 @@ const cachedJobs = db.prepare(`
   ORDER BY expires_at DESC
 `);
 const slotsByJob = db.prepare(`
-  SELECT slots.shoe_id AS shoeId, status, thread_id AS threadId, r2_status AS r2Status, posts.id AS postId
+  SELECT slots.shoe_id AS shoeId, status, thread_id AS threadId, r2_status AS r2Status, posts.id AS postId,
+    removed_posts.id IS NOT NULL AS removed
   FROM slots LEFT JOIN posts ON posts.job_id = slots.job_id AND posts.shoe_id = slots.shoe_id
+  LEFT JOIN removed_posts ON removed_posts.job_id = slots.job_id AND removed_posts.shoe_id = slots.shoe_id
   WHERE slots.job_id = ?
 `);
 const activeByOwner = db.prepare("SELECT id FROM jobs WHERE owner = ? AND status IN ('queued', 'running')");
@@ -114,8 +130,9 @@ const storedSlot = db.prepare("UPDATE slots SET r2_status = 'stored' WHERE job_i
 const setThread = db.prepare('UPDATE slots SET thread_id = ? WHERE job_id = ? AND shoe_id = ?');
 const saveAgyConversation = db.prepare('INSERT OR IGNORE INTO antigravity_conversations (job_id, conversation_id) VALUES (?, ?)');
 const agyConversations = db.prepare('SELECT conversation_id AS id FROM antigravity_conversations WHERE job_id = ?');
-const insertPost = db.prepare('INSERT OR IGNORE INTO posts (id, job_id, shoe_id, created_at, image) VALUES (?, ?, ?, ?, ?)');
-const listPosts = db.prepare('SELECT id, shoe_id AS shoeId, created_at AS createdAt FROM posts ORDER BY created_at DESC, id DESC');
+const insertPost = db.prepare('INSERT OR IGNORE INTO posts (id, job_id, shoe_id, created_at, image, owner, author_name) VALUES (?, ?, ?, ?, ?, ?, ?)');
+const namePreviouslyPublishedPost = db.prepare('UPDATE posts SET author_name = ? WHERE id = ? AND owner = ? AND author_name IS NULL');
+const listPosts = db.prepare('SELECT id, shoe_id AS shoeId, created_at AS createdAt, author_name AS authorName FROM posts ORDER BY created_at DESC, id DESC');
 const postImage = db.prepare('SELECT image FROM posts WHERE id = ?');
 const stopSignal = new AbortController();
 const uploads = new Set();
@@ -326,8 +343,8 @@ function sendImage(response, image) {
   response.end(image);
 }
 
-function validPhoto(file) {
-  return file instanceof File && file.size && photoFormats.includes(file.type);
+function validPhoto(file, formats) {
+  return file instanceof File && file.size && formats.includes(file.type);
 }
 
 async function normalizePhoto(file, format) {
@@ -339,17 +356,21 @@ async function normalizePhoto(file, format) {
 }
 
 async function submit(request, response, owner) {
+  const settings = readSettings() ?? defaultTryOnSettings(true);
+  if (!settings.enabled) return sendJson(response, 503, { error: 'unavailable' });
+  const photoLimit = settings.photoLimitMb * bytesPerMiB;
+  const requestLimit = tryOnRequestLimit(photoLimit);
   const contentType = request.headers['content-type'];
   if (!contentType?.toLowerCase().startsWith('multipart/form-data;')) {
     return sendJson(response, 400, { error: 'invalid_photo' });
   }
-  if (Number(request.headers['content-length']) > tryOnRequestLimit) return sendJson(response, 413, { error: 'photo_too_large' });
+  if (Number(request.headers['content-length']) > requestLimit) return sendJson(response, 413, { error: 'photo_too_large' });
 
   const chunks = [];
   let bytes = 0;
   for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     bytes += chunk.length;
-    if (bytes > tryOnRequestLimit) return sendJson(response, 413, { error: 'photo_too_large' });
+    if (bytes > requestLimit) return sendJson(response, 413, { error: 'photo_too_large' });
     chunks.push(chunk);
   }
 
@@ -363,10 +384,10 @@ async function submit(request, response, owner) {
   const portrait = form.get('photo');
   const custom = form.get('shoePhoto');
   const selection = form.get('shoeIds');
-  if (typeof requestId !== 'string' || !jobIdPattern.test(requestId) || !validPhoto(portrait)) {
+  if (typeof requestId !== 'string' || !jobIdPattern.test(requestId) || !validPhoto(portrait, settings.formats)) {
     return sendJson(response, 400, { error: 'invalid_photo' });
   }
-  if (custom !== null && !validPhoto(custom)) return sendJson(response, 400, { error: 'invalid_shoe_photo' });
+  if (custom !== null && !validPhoto(custom, settings.formats)) return sendJson(response, 400, { error: 'invalid_shoe_photo' });
   if (portrait.size > photoLimit || (custom && custom.size > photoLimit)) {
     return sendJson(response, 413, { error: 'photo_too_large' });
   }
@@ -436,14 +457,45 @@ async function handle(request, response) {
 
   const url = new URL(request.url || '/', 'http://127.0.0.1');
   const [, base, id, shoeId, extra] = url.pathname.split('/');
+  if (base === 'settings' && id === undefined && request.method === 'GET') {
+    return sendJson(response, 200, { settings: readSettings() });
+  }
   if (base === 'posts' && request.method === 'GET' && shoeId === undefined) {
-    if (id === undefined) return sendJson(response, 200, listPosts.all());
+    if (id === undefined) {
+      const posts = listPosts.all();
+      return sendJson(response, 200, url.searchParams.get('catalog') === '1'
+        ? { posts, hiddenSampleIds: community.hiddenSampleIds() }
+        : posts);
+    }
     const post = jobIdPattern.test(id) && postImage.get(id);
     if (!post) return sendJson(response, 404, { error: 'not_found' });
     return sendImage(response, post.image);
   }
 
   const owner = request.headers['x-try-on-owner'];
+  if (base === 'admin' && extra === undefined) {
+    if (request.headers['x-try-on-admin'] !== '1' || typeof owner !== 'string' || !jobIdPattern.test(owner)) {
+      return sendJson(response, 403, { error: 'forbidden' });
+    }
+    if (id === 'settings' && shoeId === undefined && request.method === 'PUT') {
+      const settings = await readAction(request);
+      if (!validTryOnSettings(settings)) return sendJson(response, 400, { error: 'invalid_settings' });
+      const { enabled, photoLimitMb, formats } = settings;
+      saveSettings.run(JSON.stringify({ enabled, photoLimitMb, formats }));
+      return sendJson(response, 200, { saved: true });
+    }
+    if (id === 'posts' && shoeId && request.method === 'DELETE') {
+      if (!community.hidePost(shoeId)) return sendJson(response, 404, { error: 'not_found' });
+      return sendJson(response, 200, { removed: true });
+    }
+    return sendJson(response, 404, { error: 'not_found' });
+  }
+  if ((base === 'social' || base === 'notices') && shoeId === undefined) {
+    if (owner !== undefined && (typeof owner !== 'string' || !jobIdPattern.test(owner))) {
+      return sendJson(response, 403, { error: 'forbidden' });
+    }
+    return community.handle(request, response, base, id, owner ?? null);
+  }
   if (typeof owner !== 'string' || !jobIdPattern.test(owner)) return sendJson(response, 403, { error: 'forbidden' });
   if (base === 'jobs' && !id && request.method === 'POST') return submit(request, response, owner);
   const publishing = request.method === 'POST' && Boolean(shoeId);
@@ -456,14 +508,18 @@ async function handle(request, response) {
   const slots = slotsByJob.all(id);
   if (!shoeId) return sendJson(response, 200, {
     id, status: job.status, expiresAt: job.expires_at,
-    slots: slots.map(({ shoeId, status, postId }) => ({ shoeId, status, published: Boolean(postId) })),
+    slots: slots.map(({ shoeId, status, postId, removed }) => ({ shoeId, status, published: Boolean(postId), removed: Boolean(removed) })),
   });
   const slot = slots.find(slot => slot.shoeId === shoeId);
   if (slot?.status !== 'ready') {
     return sendJson(response, 404, { error: 'not_found' });
   }
 
-  if (publishing && slot.postId) return sendJson(response, 200, { published: true });
+  if (publishing && slot.removed) return sendJson(response, 410, { error: 'post_removed' });
+  if (publishing && slot.postId) {
+    namePreviouslyPublishedPost.run(requestAuthor(request), slot.postId, owner);
+    return sendJson(response, 200, { published: true });
+  }
 
   if (!publishing && r2?.enabled && slot.r2Status === 'stored' && url.searchParams.get('local') !== '1') {
     const location = await r2.downloadUrl(id, shoeId, job.expires_at).catch(() => null);
@@ -482,7 +538,8 @@ async function handle(request, response) {
   }
   if (publishing) {
     if (!jobById.get(id, owner, Date.now())) return sendJson(response, 404, { error: 'not_found' });
-    insertPost.run(randomUUID(), id, shoeId, Date.now(), image);
+    if (removedSlot.get(id, shoeId)) return sendJson(response, 410, { error: 'post_removed' });
+    insertPost.run(randomUUID(), id, shoeId, Date.now(), image, owner, requestAuthor(request));
     return sendJson(response, 200, { published: true });
   }
   sendImage(response, image);

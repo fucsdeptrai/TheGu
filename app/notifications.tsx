@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { Bell } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { samplePosts } from './catalog';
+import type { CommunityInbox, CommunityNotice } from './community-contracts';
 
 type Notice = { id: string; title: string; description: string; href: string; external?: boolean };
 
@@ -24,8 +25,15 @@ const publicNotices: Notice[] = [
 ];
 const readPrefix = 'the-gu:notification-read:';
 const panelId = 'site-notifications';
+const noticeActions = {
+  comment: 'đã bình luận trong bài viết của bạn',
+  reply: 'đã trả lời bình luận của bạn',
+  post_like: 'đã thích bài viết của bạn',
+  comment_like: 'đã thích bình luận của bạn',
+};
+const dateFormat = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
 
-export function Notifications({ quizInviteId }: { quizInviteId?: string }) {
+export function Notifications({ quizInviteId, signedIn }: { quizInviteId?: string; signedIn: boolean }) {
   const notices = useMemo<Notice[]>(() => quizInviteId ? [
     {
       id: `trac-nghiem-khi-chat-${quizInviteId}`,
@@ -38,7 +46,55 @@ export function Notifications({ quizInviteId }: { quizInviteId?: string }) {
   ] : publicNotices, [quizInviteId]);
   const panel = useRef<HTMLElement>(null);
   const [readIds, setReadIds] = useState<Set<string> | null>(null);
-  const unreadCount = readIds ? notices.filter(notice => !readIds.has(notice.id)).length : 0;
+  const [inbox, setInbox] = useState<CommunityInbox | null>(null);
+  const [inboxError, setInboxError] = useState('');
+  const reads = useRef<AbortController | null>(null);
+  const writes = useRef<Promise<void>>(Promise.resolve());
+  const lifetime = useRef<AbortController | null>(null);
+  const unreadCount = (readIds ? notices.filter(notice => !readIds.has(notice.id)).length : 0) + (inbox?.unreadCount ?? 0);
+
+  const refreshInbox = useCallback(async () => {
+    if (document.hidden || reads.current || lifetime.current?.signal.aborted) return;
+    const controller = new AbortController();
+    reads.current = controller;
+    try {
+      const response = await fetch('/api/thong-bao', { signal: controller.signal });
+      if (!response.ok) throw new Error();
+      const list: CommunityInbox = await response.json();
+      if (!controller.signal.aborted) {
+        setInbox(list);
+        setInboxError('');
+      }
+    } catch {
+      if (!controller.signal.aborted) setInboxError('Chưa tải được thông báo cá nhân.');
+    } finally {
+      if (reads.current === controller) reads.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!signedIn) return;
+    const controller = new AbortController();
+    lifetime.current = controller;
+    const popover = panel.current;
+    function refreshOnOpen(event: Event) {
+      if ((event as ToggleEvent).newState === 'open') void refreshInbox();
+    }
+    void refreshInbox();
+    const timer = window.setInterval(refreshInbox, 30_000);
+    document.addEventListener('visibilitychange', refreshInbox);
+    window.addEventListener('focus', refreshInbox);
+    popover?.addEventListener('toggle', refreshOnOpen);
+    return () => {
+      controller.abort();
+      reads.current?.abort();
+      reads.current = null;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshInbox);
+      window.removeEventListener('focus', refreshInbox);
+      popover?.removeEventListener('toggle', refreshOnOpen);
+    };
+  }, [signedIn, refreshInbox]);
 
   useEffect(() => {
     function syncReadIds() {
@@ -67,22 +123,69 @@ export function Notifications({ quizInviteId }: { quizInviteId?: string }) {
     }
   }
 
+  function markCommunityRead(notice: CommunityNotice, all: boolean) {
+    const signal = lifetime.current?.signal;
+    if (!signal) return;
+    writes.current = writes.current.then(async () => {
+      if (signal.aborted) return;
+      try {
+        const response = await fetch('/api/thong-bao', {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: notice.id, all }), keepalive: true, signal,
+        });
+        if (!response.ok) throw new Error();
+        const list: CommunityInbox = await response.json();
+        if (signal.aborted) return;
+        reads.current?.abort();
+        reads.current = null;
+        setInbox(list);
+        setInboxError('');
+      } catch {
+        if (!signal.aborted) setInboxError('Chưa đánh dấu được thông báo. Bạn thử lại nhé.');
+      }
+    });
+  }
+
   return (
     <>
       <button type="button" className="notification-bell" popoverTarget={panelId}
         aria-label={unreadCount ? `Thông báo · ${unreadCount} chưa đọc` : 'Thông báo'}>
         <Bell size={19} strokeWidth={1.65} aria-hidden="true" />
-        {unreadCount > 0 && <span className="notification-badge" aria-hidden="true">{unreadCount}</span>}
+        {unreadCount > 0 && <span className="notification-badge" aria-hidden="true">{unreadCount > 99 ? '99+' : unreadCount}</span>}
       </button>
       <section ref={panel} popover="auto" id={panelId} className="notification-panel" aria-labelledby="notifications-title">
         <div className="notification-heading">
           <h2 id="notifications-title">Thông báo</h2>
           <button type="button" className="text-link notification-read-all" disabled={!unreadCount}
-            onClick={() => markRead(notices.map(notice => notice.id))}>
+            onClick={() => {
+              markRead(notices.map(notice => notice.id));
+              const latest = inbox?.notices[0];
+              if (latest && inbox.unreadCount) markCommunityRead(latest, true);
+            }}>
             Đánh dấu tất cả đã đọc
           </button>
         </div>
+        {inboxError && <p className="notification-error" role="status">{inboxError}</p>}
         <ul className="notification-list">
+          {inbox?.notices.map(notice => {
+            const target = new URLSearchParams({ bai: notice.postId });
+            if (notice.commentId) target.set('binh-luan', notice.commentId);
+            const title = `${notice.actor} ${noticeActions[notice.kind]}`;
+            return (
+              <li key={notice.id}>
+                <Link className="notification-entry" href={`/?${target}#ban-phoi`} prefetch={false} data-unread={!notice.read || undefined}
+                  aria-label={`${title}${notice.read ? '' : ' · Chưa đọc'}`}
+                  onClick={() => {
+                    if (!notice.read) markCommunityRead(notice, false);
+                    panel.current?.hidePopover();
+                  }}>
+                  <strong>{title}</strong>
+                  <span className="notification-description">{notice.description}</span>
+                  <time dateTime={new Date(notice.createdAt).toISOString()}>{dateFormat.format(notice.createdAt)}</time>
+                </Link>
+              </li>
+            );
+          })}
           {notices.map(notice => {
             const unread = readIds !== null && !readIds.has(notice.id);
             return (
@@ -102,6 +205,7 @@ export function Notifications({ quizInviteId }: { quizInviteId?: string }) {
           })}
         </ul>
       </section>
+      {signedIn && <span role="status" className="notification-status">{inbox?.unreadCount ? `${inbox.unreadCount} thông báo cá nhân chưa đọc` : ''}</span>}
     </>
   );
 }

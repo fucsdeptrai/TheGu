@@ -6,7 +6,7 @@ import { Camera, Check, ClipboardPaste, ImagePlus, Sparkles, Upload } from 'luci
 import { useEffect, useRef, useState } from 'react';
 import { shoeLink, type Shoe, type ShoeId } from '../catalog';
 import { ShoeThumbnail } from '../shoe-thumbnail';
-import { customShoeId, customShoeName, jobIdPattern, photoFormats, photoLimit, type TryOnJob, type TryOnShoeId } from './contracts';
+import { bytesPerMiB, customShoeId, customShoeName, jobIdPattern, photoFormatLabels, type TryOnJob, type TryOnSettings, type TryOnShoeId } from './contracts';
 
 const endpoint = '/api/thu-guoc';
 const uploadThreshold = 1_800_000;
@@ -23,12 +23,16 @@ function updateJobUrl(jobId: string | null) {
   window.history.replaceState(null, '', url);
 }
 
-function submitErrorMessage(error?: string) {
+function formatNames(formats: string[]) {
+  return formats.map(format => photoFormatLabels[format as keyof typeof photoFormatLabels]).join(', ');
+}
+
+function submitErrorMessage(settings: TryOnSettings, error?: string) {
   switch (error) {
-    case 'invalid_photo': return 'Không đọc được ảnh. Hãy chọn ảnh tĩnh JPG, PNG hoặc WebP.';
-    case 'invalid_shoe_photo': return 'Không đọc được ảnh guốc. Hãy chọn ảnh tĩnh JPG, PNG hoặc WebP.';
+    case 'invalid_photo': return `Không đọc được ảnh. Hãy chọn ảnh tĩnh ${formatNames(settings.formats)}.`;
+    case 'invalid_shoe_photo': return `Không đọc được ảnh guốc. Hãy chọn ảnh tĩnh ${formatNames(settings.formats)}.`;
     case 'invalid_selection': return 'Hãy chọn ít nhất một mẫu guốc hoặc thêm ảnh guốc của bạn.';
-    case 'photo_too_large': return 'Ảnh vượt quá 10 MB. Hãy chọn ảnh nhỏ hơn.';
+    case 'photo_too_large': return `Chưa thể gửi ảnh. Hãy chọn ảnh nhỏ hơn (tối đa ${settings.photoLimitMb} MB mỗi ảnh).`;
     case 'quota_exhausted': return 'Đã hết lượt thử hôm nay. Bạn có thể thử lại sau 0 giờ, giờ Việt Nam.';
     case 'job_expired': return 'Lượt thử trước đã hết hạn. Bạn có thể bấm Tạo ảnh để thử lại.';
     case 'login_required': return 'Phiên đăng nhập đã hết. Hãy đăng nhập lại để tạo ảnh.';
@@ -36,10 +40,11 @@ function submitErrorMessage(error?: string) {
   }
 }
 
-export function TryOn({ shoes, access, initialJobId }: {
+export function TryOn({ shoes, access, initialJobId, settings }: {
   shoes: Shoe[];
   access: 'disabled' | 'guest' | 'member';
   initialJobId: string | null;
+  settings: TryOnSettings;
 }) {
   const [jobId, setJobId] = useState(initialJobId);
   const [job, setJob] = useState<TryOnJob | null>(null);
@@ -119,7 +124,7 @@ export function TryOn({ shoes, access, initialJobId }: {
 
   function renderUpload(target: PhotoTarget, label: string) {
     return (
-      <PhotoCapture label={label} preview={photos[target]} acceptPaste={pasteTarget === target}
+      <PhotoCapture label={label} preview={photos[target]} acceptPaste={pasteTarget === target} settings={settings}
         locked={locked || (busyUpload !== null && busyUpload !== target)}
         onActivate={() => setPasteTarget(target)} onBusy={busy => setBusyUpload(busy ? target : null)}
         onChange={preview => changePhoto(target, preview)}
@@ -164,9 +169,9 @@ export function TryOn({ shoes, access, initialJobId }: {
         return;
       }
       if (data.error === 'job_expired') requestId.current = null;
-      setError(submitErrorMessage(data.error));
+      setError(submitErrorMessage(settings, data.error));
     } catch (error) {
-      setError(submitErrorMessage(error instanceof Error ? error.message : undefined));
+      setError(submitErrorMessage(settings, error instanceof Error ? error.message : undefined));
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -236,7 +241,7 @@ export function TryOn({ shoes, access, initialJobId }: {
           {readyCount > 0 && <p className="panel-note">Ảnh bạn đăng sẽ hiển thị công khai trên Khám phá.</p>}
           {job && readyCount > 0 && (
             <ResultsStack key={job.id} results={ready.map(({ id, name, slot }) => ({
-              id, name, url: `${endpoint}/${job.id}/${id}`, published: slot.published,
+              id, name, url: `${endpoint}/${job.id}/${id}`, published: slot.published, removed: slot.removed,
               productUrl: id === customShoeId ? undefined : shoeLink(id),
             }))} />
           )}
@@ -262,11 +267,12 @@ export function TryOn({ shoes, access, initialJobId }: {
   );
 }
 
-function PhotoCapture({ label, preview, locked, acceptPaste, onActivate, onBusy, onChange, onLoad }: {
+function PhotoCapture({ label, preview, locked, acceptPaste, settings, onActivate, onBusy, onChange, onLoad }: {
   label: string;
   preview: PhotoPreview | null;
   locked: boolean;
   acceptPaste: boolean;
+  settings: TryOnSettings;
   onActivate: () => void;
   onBusy: (busy: boolean) => void;
   onChange: (preview: PhotoPreview | null) => void;
@@ -300,8 +306,8 @@ function PhotoCapture({ label, preview, locked, acceptPaste, onActivate, onBusy,
 
   function showFile(file?: File) {
     if (!file) return;
-    if (file.size > photoLimit) return setCameraError(submitErrorMessage('photo_too_large'));
-    if (!photoFormats.includes(file.type) || !file.size) return setCameraError(submitErrorMessage('invalid_photo'));
+    if (file.size > settings.photoLimitMb * bytesPerMiB) return setCameraError(submitErrorMessage(settings, 'photo_too_large'));
+    if (!settings.formats.includes(file.type) || !file.size) return setCameraError(submitErrorMessage(settings, 'invalid_photo'));
     setCameraError('');
     onChange({ file, url: URL.createObjectURL(file), loaded: false });
   }
@@ -338,13 +344,13 @@ function PhotoCapture({ label, preview, locked, acceptPaste, onActivate, onBusy,
     try {
       const items = await navigator.clipboard.read();
       for (const item of items) {
-        const format = item.types.find(type => photoFormats.includes(type));
+        const format = item.types.find(type => settings.formats.includes(type));
         if (!format) continue;
         const blob = await item.getType(format);
         if (!read.signal.aborted) showFile(new File([blob], 'anh-da-dan', { type: format }));
         return;
       }
-      if (!read.signal.aborted) setCameraError('Hãy sao chép ảnh JPG, PNG hoặc WebP rồi dán lại.');
+      if (!read.signal.aborted) setCameraError(`Hãy sao chép ảnh ${formatNames(settings.formats)} rồi dán lại.`);
     } catch {
       if (!read.signal.aborted) setCameraError(`Không đọc được ảnh từ bộ nhớ tạm. ${shortcut}`);
     } finally {
@@ -408,18 +414,19 @@ function PhotoCapture({ label, preview, locked, acceptPaste, onActivate, onBusy,
     context.drawImage(player, 0, 0, canvas.width, canvas.height);
     setCanCapture(false);
     const current = attempt.current;
+    const format = settings.formats.includes('image/jpeg') ? 'image/jpeg' : settings.formats[0];
     canvas.toBlob(blob => {
       if (current !== attempt.current) return;
       closeCamera();
       if (!blob) setCameraError('Không chụp được ảnh. Hãy chọn ảnh từ thiết bị.');
-      else showFile(new File([blob], 'anh-camera.jpg', { type: 'image/jpeg' }));
-    }, 'image/jpeg', 0.92);
+      else showFile(new File([blob], 'anh-camera', { type: blob.type }));
+    }, format, 0.92);
   }
 
   const disabled = locked || readingClipboard;
   return (
     <div ref={container} className="try-on-photo" data-try-on-upload onFocus={onActivate} onPointerDown={onActivate}>
-      <input ref={fileInput} type="file" accept={photoFormats.join(',')} hidden disabled={disabled} onChange={event => {
+      <input ref={fileInput} type="file" accept={settings.formats.join(',')} hidden disabled={disabled} onChange={event => {
         showFile(event.currentTarget.files?.[0]);
         event.currentTarget.value = '';
       }} />
@@ -429,7 +436,7 @@ function PhotoCapture({ label, preview, locked, acceptPaste, onActivate, onBusy,
             <div className="uploaded-preview">
               <img key={preview.url} src={preview.url} alt={`${label} đã chọn`} decoding="async" onLoad={() => onLoad(preview.url)} onError={() => {
                 onChange(null);
-                setCameraError(submitErrorMessage('invalid_photo'));
+                setCameraError(submitErrorMessage(settings, 'invalid_photo'));
               }} />
             </div>
           ) : <ImagePlus size={36} strokeWidth={1.3} aria-hidden="true" />}
@@ -445,7 +452,7 @@ function PhotoCapture({ label, preview, locked, acceptPaste, onActivate, onBusy,
             </button>
             {preview && <button type="button" className="text-link" disabled={disabled} onClick={() => { setCameraError(''); onChange(null); }}>Bỏ ảnh</button>}
           </div>
-          {!preview && <p className="panel-note upload-note">JPG, PNG hoặc WebP, tối đa 10 MB.</p>}
+          {!preview && <p className="panel-note upload-note">{formatNames(settings.formats)}, tối đa {settings.photoLimitMb} MB.</p>}
         </div>
       ) : (
         <div className="try-on-photo">

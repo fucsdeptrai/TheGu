@@ -37,4 +37,4 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: ['/', '/phoi-gu', '/thu-guoc', '/dang-nhap'] };
+export const config = { matcher: ['/', '/phoi-gu', '/thu-guoc', '/dang-nhap', '/quan-tri'] };

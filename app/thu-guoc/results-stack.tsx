@@ -9,9 +9,10 @@ type Result = {
   name: string;
   url: string;
   published: boolean;
+  removed?: boolean;
   productUrl?: string;
 };
-type PublishState = 'pending' | 'published' | 'failed';
+type PublishState = 'pending' | 'published' | 'removed' | 'failed';
 
 export default function ResultsStack({ results }: { results: Result[] }) {
   const [selected, setSelected] = useState(results[0]?.id);
@@ -30,6 +31,10 @@ export default function ResultsStack({ results }: { results: Result[] }) {
     setPublishing(current => ({ ...current, [card.id]: 'pending' }));
     try {
       const response = await fetch(card.url, { method: 'POST' });
+      if (response.status === 410) {
+        setPublishing(current => ({ ...current, [card.id]: 'removed' }));
+        return;
+      }
       if (!response.ok) throw new Error('Could not publish');
       setPublishing(current => ({ ...current, [card.id]: 'published' }));
     } catch {
@@ -62,7 +67,9 @@ export default function ResultsStack({ results }: { results: Result[] }) {
       </div>
       <div className="panel-actions try-on-deck-actions">
         {more && <a className="text-link" href={imageUrl} target="_blank" rel="noreferrer">Mở ảnh lớn</a>}
-        {result.published || publishState === 'published' ? (
+        {result.removed || publishState === 'removed' ? (
+          <span className="panel-note" role="status">Bài đã được gỡ khỏi Khám phá.</span>
+        ) : result.published || publishState === 'published' ? (
           <Link className="text-link try-on-product-link" href="/">Đã đăng lên Khám phá</Link>
         ) : (
           <button type="button" className="button button-secondary" disabled={publishState === 'pending'} onClick={() => void publish(result)}>

@@ -1,6 +1,8 @@
 import { headers } from 'next/headers';
 import { getAuthConfig } from '../auth/config';
 import { createAuthClient } from '../auth/server';
+import { communityAuthorName } from '../community-contracts';
+import { defaultTryOnSettings, validTryOnSettings, type TryOnSettings } from './contracts';
 
 const cacheHeaders = { 'Cache-Control': 'private, no-store' };
 const localHost = /^(?:localhost|127\.0\.0\.1)(?::\d+)?$/;
@@ -21,8 +23,16 @@ function tryOnWorkerOrigin() {
   return /^\d{1,5}$/.test(port) && Number(port) > 0 && Number(port) <= 65_535 ? `http://127.0.0.1:${port}` : null;
 }
 
-export function tryOnEnabled() {
-  return process.env.TRY_ON_ENABLED === 'true' && (process.env.TRY_ON_WORKER_TOKEN?.length ?? 0) >= 32 && Boolean(tryOnWorkerOrigin());
+export function tryOnConfigured() {
+  return (process.env.TRY_ON_WORKER_TOKEN?.length ?? 0) >= 32 && Boolean(tryOnWorkerOrigin());
+}
+
+export async function getTryOnSettings(): Promise<TryOnSettings | null> {
+  if (!tryOnConfigured()) return null;
+  const response = await tryOnWorker(null, '/settings');
+  const data = response.ok ? await response.json().catch(() => null) : null;
+  if (data?.settings === null) return defaultTryOnSettings(process.env.TRY_ON_ENABLED === 'true');
+  return validTryOnSettings(data?.settings) ? data.settings : null;
 }
 
 export function tryOnError(error: string, status: number) {
@@ -46,8 +56,8 @@ export async function tryOnOwner() {
   const auth = await client?.auth.getClaims();
   const id = auth?.data?.claims.sub ?? (await tryOnLocalMode() ? localOwner : null);
   if (!id) return tryOnError('login_required', 401);
-  if (!tryOnEnabled()) return tryOnError('unavailable', 503);
-  return { id };
+  if (!tryOnConfigured()) return tryOnError('unavailable', 503);
+  return { id, authorName: communityAuthorName(auth?.data?.claims.user_metadata?.full_name) };
 }
 
 export function tryOnSameOrigin(request: Request) {

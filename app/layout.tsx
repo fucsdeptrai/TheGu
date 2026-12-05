@@ -48,7 +48,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           )}
           actions={(
             <div className="header-actions">
-              <Notifications quizInviteId={user?.quizInviteId} />
+              <Notifications key={user?.id ?? 'guest'} quizInviteId={user?.quizInviteId} signedIn={Boolean(user)} />
               <Link className="header-account" href="/dang-nhap" aria-label={user ? 'Tài khoản' : undefined}>
                 {user ? (
                   <span className="header-avatar" aria-hidden="true">

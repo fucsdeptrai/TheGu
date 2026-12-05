@@ -1,4 +1,7 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
+import { Settings2 } from 'lucide-react';
+import { adminEmail, getAdminUser } from '../auth/admin';
 import { getAuthConfig } from '../auth/config';
 import { getAuthUser } from '../auth/server';
 import { continueWithGoogle, signOut } from './actions';
@@ -8,6 +11,7 @@ export const metadata: Metadata = { title: 'Tài khoản' };
 export default async function AccountPage({ searchParams }: { searchParams: Promise<{ loi?: string }> }) {
   const [user, { loi }] = await Promise.all([getAuthUser(), searchParams]);
   const configured = Boolean(getAuthConfig());
+  const admin = user?.email?.toLowerCase() === adminEmail ? await getAdminUser() : null;
 
   return (
     <div className="wrap subpage account-page">
@@ -23,7 +27,10 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
               {user.name && <p className="account-name">{user.name}</p>}
               {user.email && <p className="panel-note">{user.email}</p>}
               {loi === 'dang-xuat' && <p className="feedback" role="alert">Đăng xuất chưa thành công. Bạn có thể thử lại.</p>}
-              <form action={signOut}><button type="submit" className="button button-secondary">Đăng xuất</button></form>
+              <div className="panel-actions">
+                {admin && <Link className="button" href="/quan-tri"><Settings2 size={18} aria-hidden="true" /> Quản trị</Link>}
+                <form action={signOut}><button type="submit" className="button button-secondary">Đăng xuất</button></form>
+              </div>
             </>
           ) : (
             <>

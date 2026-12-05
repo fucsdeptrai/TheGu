@@ -23,17 +23,21 @@ async function compress(file: File): Promise<Blob> {
 
     const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight));
     const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
     const context = canvas.getContext('2d', { alpha: false });
     if (!context) throw new Error('invalid_photo');
-    context.fillStyle = '#fff';
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
 
-    for (const quality of [.9, .75, .6]) {
-      const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
-      if (blob && blob.size <= maxBytes) return blob;
+    const qualities = file.type === 'image/png' ? [undefined] : [.9, .75, .6];
+    for (const reduction of [1, .75, .5, .35]) {
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale * reduction));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale * reduction));
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      for (const quality of qualities) {
+        const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, file.type, quality));
+        if (!blob || blob.type !== file.type) throw new Error('invalid_photo');
+        if (blob.size <= maxBytes) return blob;
+      }
     }
     throw new Error('photo_too_large');
   } finally {

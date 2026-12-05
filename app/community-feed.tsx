@@ -1,10 +1,13 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { Grid2X2, Heart, MessageCircle, Rows2, X } from 'lucide-react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { ChevronLeft, ChevronRight, Grid2X2, Heart, MessageCircle, Rows2, X } from 'lucide-react';
 import { collections, gotMocProfileUrl, samplePosts, shoeLink, shoes, type Shoe } from './catalog';
-import { customShoeId, customShoeName, type PublishedTryOnPost } from './thu-guoc/contracts';
+import type { CommunityAction, PostActivity, PostThread } from './community-contracts';
+import { customShoeId, customShoeName, type ExplorePosts, type PublishedTryOnPost } from './thu-guoc/contracts';
 
 const CommentsDialog = dynamic(() => import('./comments-dialog'));
 const filters = ['Tất cả', ...collections, 'Custom'] as const;
@@ -18,7 +21,10 @@ type Post = {
   title: string;
   caption?: string;
   published?: boolean;
+  authorName?: string | null;
 };
+const emptyActivity: PostActivity = { likes: 0, liked: false, comments: 0 };
+const interactionError = 'Hiện chưa thể cập nhật tương tác. Bạn thử lại nhé.';
 const formatDate = new Intl.DateTimeFormat('vi-VN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const visibleImageCallbacks = new WeakMap<Element, () => void>();
 let postImageObserver: IntersectionObserver | undefined;
@@ -41,57 +47,118 @@ function observePostImage(image: HTMLImageElement, load: () => void) {
   };
 }
 
-export function CommunityFeed({ imageUrls }: { imageUrls: Record<string, string> }) {
+export function CommunityFeed({ imageUrls, signedIn, workerConfigured }: {
+  imageUrls: Record<string, string>;
+  signedIn: boolean;
+  workerConfigured: boolean;
+}) {
+  const search = useSearchParams();
   const [filter, setFilter] = useState<Filter>('Tất cả');
   const [view, setView] = useState<'list' | 'grid'>('grid');
-  const [published, setPublished] = useState<PublishedTryOnPost[]>([]);
-  const [selectedPost, setSelectedPost] = useState<Post | null>(null);
-  const [likes, setLikes] = useState<Record<string, boolean>>({});
-  const [comments, setComments] = useState<Record<string, string[]>>({});
+  const [feed, setFeed] = useState<ExplorePosts | 'unavailable' | null>(
+    workerConfigured ? null : { posts: [], hiddenSampleIds: [] },
+  );
+  const [previewPostId, setPreviewPostId] = useState<string | null>(null);
+  const [activity, setActivity] = useState<Record<string, PostActivity>>({});
+  const [targetComment, setTargetComment] = useState<string | null>(null);
   const preview = useRef<HTMLDialogElement>(null);
   const previewTrigger = useRef<HTMLButtonElement>(null);
-  const memberPosts: Post[] = published.map(post => {
+  const previewDirection = useRef<'previous' | 'next' | null>(null);
+  const memberPosts: Post[] = (!feed || feed === 'unavailable' ? [] : feed.posts).map(post => {
     const shoe = shoes.find(shoe => shoe.id === post.shoeId);
     const title = post.shoeId === customShoeId ? 'Thử guốc tự chọn' : `Thử guốc ${shoe?.name}`;
-    return { id: post.id, date: new Date(post.createdAt).toISOString(), shoe, image: `/api/kham-pha/${post.id}`, alt: title, title, published: true };
+    return { id: post.id, date: new Date(post.createdAt).toISOString(), shoe, image: `/api/kham-pha/${post.id}`, alt: title, title, published: true, authorName: post.authorName };
   });
-  const posts: Post[] = [...memberPosts, ...samplePosts]
-    .filter(post => filter === 'Tất cả' || (post.shoe?.collection ?? 'Custom') === filter)
+  const visibleSamples = !feed || feed === 'unavailable' ? [] : samplePosts.filter(post => !feed.hiddenSampleIds.includes(post.id));
+  const allPosts: Post[] = [...memberPosts, ...visibleSamples];
+  const linkedPostId = allPosts.find(post => post.id === search.get('bai'))?.id;
+  const linkedComment = search.get('binh-luan');
+  const selectedPostId = linkedPostId ?? previewPostId;
+  const posts = allPosts
+    .filter(post => linkedPostId || filter === 'Tất cả' || (post.shoe?.collection ?? 'Custom') === filter)
     .sort((first, second) => Date.parse(second.date) - Date.parse(first.date));
+  const selectedIndex = posts.findIndex(post => post.id === selectedPostId);
+  const selectedPost = posts[selectedIndex];
 
   useEffect(() => {
+    if (!workerConfigured) return;
     const controller = new AbortController();
 
     async function loadPublishedPosts() {
       try {
-        const response = await fetch('/api/kham-pha', { signal: controller.signal });
-        if (!response.ok) return;
-        const posts: PublishedTryOnPost[] = await response.json();
-        if (!controller.signal.aborted && Array.isArray(posts)) setPublished(posts);
+        const response = await fetch('/api/kham-pha?catalog=1', { signal: controller.signal });
+        if (!response.ok) throw new Error('Feed unavailable');
+        const data: ExplorePosts | PublishedTryOnPost[] = await response.json();
+        if (!controller.signal.aborted) setFeed(Array.isArray(data) ? { posts: data, hiddenSampleIds: [] } : data);
       } catch {
-        // The catalog is still available when community posts cannot be loaded.
+        if (!controller.signal.aborted) setFeed('unavailable');
       }
     }
 
     void loadPublishedPosts();
+    fetch('/api/kham-pha/tuong-tac', { signal: controller.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(summaries => {
+        if (summaries && !controller.signal.aborted) setActivity(current => ({ ...summaries, ...current }));
+      })
+      .catch(() => {});
     return () => controller.abort();
-  }, []);
+  }, [workerConfigured]);
 
   useEffect(() => {
-    if (selectedPost) preview.current?.showModal();
-  }, [selectedPost]);
+    if (!linkedPostId) return;
+    setFilter('Tất cả');
+    previewTrigger.current = null;
+  }, [linkedPostId]);
 
-  function renderPost(post: Post, eager: boolean) {
+  useEffect(() => {
+    const dialog = preview.current;
+    if (!dialog) return;
+    if (!dialog.open) dialog.showModal();
+    dialog.scrollTop = 0;
+    setTargetComment(selectedPostId && selectedPostId === linkedPostId ? linkedComment : null);
+    if (previewDirection.current) {
+      dialog.querySelector<HTMLButtonElement>(`[data-direction="${previewDirection.current}"]`)?.focus({ preventScroll: true });
+      previewDirection.current = null;
+    }
+  }, [selectedPostId, linkedPostId, linkedComment]);
+
+  function clearPostLink() {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('bai')) return;
+    url.searchParams.delete('bai');
+    url.searchParams.delete('binh-luan');
+    window.history.replaceState(null, '', url);
+  }
+
+  function closePreview() {
+    preview.current?.close();
+    clearPostLink();
+    setTargetComment(null);
+    setPreviewPostId(null);
+    (previewTrigger.current ?? document.querySelector<HTMLButtonElement>('.feed-views button[aria-pressed="true"]'))?.focus({ preventScroll: true });
+  }
+
+  function movePreview(direction: 'previous' | 'next') {
+    if (posts.length < 2) return;
+    const offset = direction === 'previous' ? -1 : 1;
+    previewDirection.current = direction;
+    clearPostLink();
+    setPreviewPostId(posts[(selectedIndex + offset + posts.length) % posts.length].id);
+  }
+
+  function renderPost(post: Post, eager: boolean, imageControls?: ReactNode, commentId?: string | null) {
     return (
       <PostCard
-        key={post.id}
+        key={`${post.id}${commentId ? `:${commentId}` : ''}`}
         post={post}
         imageUrl={imageUrls[post.image]}
         eager={eager}
-        liked={Boolean(likes[post.id])}
-        comments={comments[post.id] ?? []}
-        onLike={() => setLikes(current => ({ ...current, [post.id]: !current[post.id] }))}
-        onComment={text => setComments(current => ({ ...current, [post.id]: [...(current[post.id] ?? []), text] }))}
+        imageControls={imageControls}
+        activity={activity[post.id] ?? emptyActivity}
+        signedIn={signedIn}
+        targetComment={commentId}
+        onActivity={value => setActivity(current => ({ ...current, [post.id]: value }))}
       />
     );
   }
@@ -114,36 +181,53 @@ export function CommunityFeed({ imageUrls }: { imageUrls: Record<string, string>
           <button key={item} type="button" aria-pressed={filter === item} onClick={() => setFilter(item)}>{item}</button>
         ))}
       </div>
-      {posts.length === 0 ? <p className="panel-note">Chưa có bài đăng trong mục này.</p> : view === 'list' ? (
+      {!feed ? <p className="panel-note" role="status">Đang tải bài viết…</p> :
+        feed === 'unavailable' ? <p className="panel-note" role="status">Chưa tải được bài viết. Bạn có thể tải lại trang để thử lại.</p> :
+        posts.length === 0 ? <p className="panel-note">Chưa có bài đăng trong mục này.</p> : view === 'list' ? (
         <div className="feed-grid">{posts.map((post, index) => renderPost(post, index === 0))}</div>
       ) : (
-        <>
-          <div className="feed-gallery">
-            {posts.map((post, index) => (
-              <button key={post.id} type="button" className="gallery-tile" aria-label={post.published ? post.title : undefined} aria-haspopup="dialog" onClick={event => {
-                previewTrigger.current = event.currentTarget;
-                setSelectedPost(post);
-              }}>
-                <PostImage post={post} imageUrl={imageUrls[post.image]} eager={false} defer={index >= 4} />
-                <span className="gallery-tile-title">{post.title}</span>
-              </button>
-            ))}
-          </div>
-          {selectedPost && (
-            <dialog ref={preview} className="post-preview" aria-label={selectedPost.title} onClose={event => {
-              if (event.target !== event.currentTarget) return;
-              setSelectedPost(null);
-              previewTrigger.current?.focus({ preventScroll: true });
+        <div className="feed-gallery">
+          {posts.map((post, index) => (
+            <button key={post.id} type="button" className="gallery-tile" aria-label={`${post.title} · ${post.published ? post.authorName ?? 'Thành viên' : 'Gót Mộc'}`} aria-haspopup="dialog" onClick={event => {
+              previewTrigger.current = event.currentTarget;
+              setPreviewPostId(post.id);
             }}>
-              <div className="post-preview-toolbar">
-                <button type="button" className="dialog-close" aria-label="Đóng bài viết" onClick={() => preview.current?.close()}>
-                  <X size={23} strokeWidth={1.65} aria-hidden="true" />
-                </button>
-              </div>
-              {renderPost(selectedPost, true)}
-            </dialog>
-          )}
-        </>
+              <PostImage post={post} imageUrl={imageUrls[post.image]} eager={false} defer={index >= 4} />
+              <span className="gallery-tile-title">{post.title}<small>{post.published ? post.authorName ?? 'Thành viên' : 'Gót Mộc'}</small></span>
+            </button>
+          ))}
+        </div>
+      )}
+      {selectedPost && (
+        <dialog ref={preview} className="post-preview" aria-label={selectedPost.title}
+          onCancel={event => {
+            if (event.target !== event.currentTarget) return;
+            event.preventDefault();
+            closePreview();
+          }}
+          onKeyDown={event => {
+            if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || posts.length < 2) return;
+            if (!(event.target instanceof Element) || event.target.closest('dialog') !== event.currentTarget) return;
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+            event.preventDefault();
+            movePreview(event.key === 'ArrowLeft' ? 'previous' : 'next');
+          }}>
+          <div className="post-preview-toolbar">
+            <button type="button" className="dialog-close" aria-label="Đóng bài viết" onClick={closePreview}>
+              <X size={23} strokeWidth={1.65} aria-hidden="true" />
+            </button>
+          </div>
+          {renderPost(selectedPost, true, posts.length > 1 && (
+            <>
+              <button type="button" className="post-preview-arrow" data-direction="previous" aria-label="Ảnh trước" onClick={() => movePreview('previous')}>
+                <ChevronLeft size={24} aria-hidden="true" />
+              </button>
+              <button type="button" className="post-preview-arrow" data-direction="next" aria-label="Ảnh tiếp theo" onClick={() => movePreview('next')}>
+                <ChevronRight size={24} aria-hidden="true" />
+              </button>
+            </>
+          ), selectedPost.id === linkedPostId ? targetComment : null)}
+        </dialog>
       )}
     </section>
   );
@@ -186,17 +270,21 @@ function PostImage({ post, imageUrl, eager, defer = !eager, className }: {
   );
 }
 
-function PostCard({ post, imageUrl, eager, liked, comments, onLike, onComment }: {
+function PostCard({ post, imageUrl, eager, imageControls, activity, signedIn, targetComment, onActivity }: {
   post: Post;
   imageUrl?: string;
   eager: boolean;
-  liked: boolean;
-  comments: string[];
-  onLike: () => void;
-  onComment: (text: string) => void;
+  imageControls?: ReactNode;
+  activity: PostActivity;
+  signedIn: boolean;
+  targetComment?: string | null;
+  onActivity: (activity: PostActivity) => void;
 }) {
-  const [commentsState, setCommentsState] = useState<'idle' | 'open' | 'closed'>('idle');
-  const commentsId = `binh-luan-${post.id}`;
+  const [commentsState, setCommentsState] = useState<'idle' | 'open' | 'closed'>(targetComment ? 'open' : 'idle');
+  const [reactionPending, setReactionPending] = useState(false);
+  const [reactionError, setReactionError] = useState('');
+  const commentsId = useId();
+  const commentTrigger = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLButtonElement>(null);
   const date = <time dateTime={post.date}>{formatDate.format(new Date(post.date))}</time>;
 
@@ -206,11 +294,29 @@ function PostCard({ post, imageUrl, eager, liked, comments, onLike, onComment }:
     setCommentsState('open');
   }
 
+  async function changeReaction() {
+    setReactionPending(true);
+    setReactionError('');
+    try {
+      const action: CommunityAction = { type: 'reaction', commentId: null, liked: !activity.liked };
+      const response = await fetch(`/api/kham-pha/${post.id}/tuong-tac`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action),
+      });
+      if (!response.ok) throw new Error();
+      const result: Pick<PostThread, 'activity'> = await response.json();
+      onActivity(result.activity);
+    } catch {
+      setReactionError(interactionError);
+    } finally {
+      setReactionPending(false);
+    }
+  }
+
   return (
     <article className="post-card">
       <header className="post-byline">
         {post.published ? (
-          <div className="post-author"><span><strong>Thành viên</strong>{date}</span></div>
+          <div className="post-author"><span><strong>{post.authorName ?? 'Thành viên'}</strong>{date}</span></div>
         ) : (
           <a className="post-author" href={gotMocProfileUrl} aria-label="Hồ sơ Gót Mộc">
             <img src="/got-moc/bieu-tuong.webp" alt="" width={44} height={44} loading="lazy" decoding="async" />
@@ -219,33 +325,39 @@ function PostCard({ post, imageUrl, eager, liked, comments, onLike, onComment }:
         )}
         {post.shoe ? <a className="post-shoe" href={shoeLink(post.shoe.id)}>{post.shoe.name}</a> : <span>{customShoeName}</span>}
       </header>
-      <PostImage post={post} imageUrl={imageUrl} eager={eager} className="post-image" />
+      <div className="post-image-frame">
+        <PostImage post={post} imageUrl={imageUrl} eager={eager} className="post-image" />
+        {imageControls}
+      </div>
       <div className="post-body">
         <div className="post-actions">
-          <button type="button" aria-label={liked ? 'Bỏ thích' : 'Thích'} aria-pressed={liked} onClick={onLike}>
-            <Heart size={23} strokeWidth={1.65} aria-hidden="true" /> <span>{liked ? 1 : 0}</span>
-          </button>
-          <button type="button" aria-label={comments.length ? `${comments.length} bình luận` : 'Bình luận'}
-            aria-expanded={commentsState === 'open'} aria-controls={commentsState !== 'idle' ? commentsId : undefined} aria-haspopup="dialog" onClick={openComments}>
-            <MessageCircle size={23} strokeWidth={1.65} aria-hidden="true" /> <span>{comments.length}</span>
+          {signedIn ? (
+            <button type="button" aria-label={activity.liked ? 'Bỏ thích bài viết' : 'Thích bài viết'} aria-pressed={activity.liked}
+              disabled={reactionPending} onClick={changeReaction}>
+              <Heart size={23} strokeWidth={1.65} aria-hidden="true" /> <span>{activity.likes}</span>
+            </button>
+          ) : (
+            <Link href="/dang-nhap" aria-label="Đăng nhập để thích bài viết">
+              <Heart size={23} strokeWidth={1.65} aria-hidden="true" /> <span>{activity.likes}</span>
+            </Link>
+          )}
+          <button ref={commentTrigger} type="button" aria-label={activity.comments ? `${activity.comments} bình luận` : 'Bình luận'}
+            aria-expanded={commentsState === 'open'} aria-controls={commentsState !== 'idle' ? commentsId : undefined} aria-haspopup="dialog" disabled={reactionPending} onClick={openComments}>
+            <MessageCircle size={23} strokeWidth={1.65} aria-hidden="true" /> <span>{activity.comments}</span>
           </button>
         </div>
         <h3>{post.title}</h3>
         {post.caption && <p>{post.caption}</p>}
-        {comments.length > 0 && (
-          <ul className="comments-preview">
-            {comments.slice(-2).map((text, index) => <li key={index}><strong>Bạn</strong> {text}</li>)}
-          </ul>
-        )}
-        <button type="button" className="text-link comments-link" aria-haspopup="dialog" aria-controls={commentsState !== 'idle' ? commentsId : undefined} onClick={openComments}>
-          {comments.length ? `Xem ${comments.length} bình luận` : 'Viết bình luận đầu tiên'}
+        {reactionError && <p role="status" className="community-error">{reactionError}</p>}
+        <button type="button" className="text-link comments-link" aria-haspopup="dialog" aria-controls={commentsState !== 'idle' ? commentsId : undefined} disabled={reactionPending} onClick={openComments}>
+          {activity.comments ? `Xem ${activity.comments} bình luận` : 'Viết bình luận đầu tiên'}
         </button>
       </div>
       {commentsState !== 'idle' && (
-        <CommentsDialog id={commentsId} title={post.title} comments={comments} open={commentsState === 'open'}
-          onComment={onComment} onClose={() => {
+        <CommentsDialog id={commentsId} postId={post.id} title={post.title} signedIn={signedIn} targetComment={targetComment}
+          open={commentsState === 'open'} onActivity={onActivity} onClose={() => {
             setCommentsState('closed');
-            returnFocus.current?.focus({ preventScroll: true });
+            (returnFocus.current ?? commentTrigger.current)?.focus({ preventScroll: true });
           }} />
       )}
     </article>

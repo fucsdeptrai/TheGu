@@ -13,7 +13,10 @@ async function result(request: Request, { params }: Context) {
   }
   if (request.method === 'POST') {
     if (!tryOnSameOrigin(request)) return tryOnError('forbidden', 403);
-    return tryOnWorker(owner.id, `/jobs/${id}/${shoeId}`, { method: 'POST' });
+    return tryOnWorker(owner.id, `/jobs/${id}/${shoeId}`, {
+      method: 'POST',
+      headers: { 'X-Community-Author': Buffer.from(owner.authorName).toString('base64url') },
+    });
   }
   const local = new URL(request.url).searchParams.get('local') === '1';
   return tryOnWorker(owner.id, `/jobs/${id}/${shoeId}${local ? '?local=1' : ''}`, { redirect: local ? 'error' : 'manual' });

@@ -35,6 +35,7 @@ export const getAuthUser = cache(async () => {
 
   const name = claims.user_metadata?.full_name;
   return {
+    id: claims.sub,
     email: claims.email,
     name: typeof name === 'string' ? name : undefined,
     quizInviteId: cookieStore.has(quizInviteCookie(claims.sub)) ? claims.sub : undefined,

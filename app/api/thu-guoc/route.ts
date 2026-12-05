@@ -1,5 +1,5 @@
-import { jobIdPattern, photoFormats, photoLimit, tryOnRequestLimit } from '../../thu-guoc/contracts';
-import { tryOnError, tryOnOwner, tryOnSameOrigin, tryOnWorker } from '../../thu-guoc/server';
+import { bytesPerMiB, jobIdPattern, tryOnRequestLimit } from '../../thu-guoc/contracts';
+import { getTryOnSettings, tryOnError, tryOnOwner, tryOnSameOrigin, tryOnWorker } from '../../thu-guoc/server';
 
 export const runtime = 'nodejs';
 
@@ -9,11 +9,17 @@ export async function POST(request: Request) {
 
   if (!tryOnSameOrigin(request)) return tryOnError('forbidden', 403);
 
+  const settings = await getTryOnSettings();
+  if (!settings?.enabled) return tryOnError('unavailable', 503);
+  const photoLimit = settings.photoLimitMb * bytesPerMiB;
+  const requestLimit = tryOnRequestLimit(photoLimit);
+  const photoFormats = settings.formats;
+
   const contentType = request.headers.get('Content-Type');
   if (!contentType?.toLowerCase().startsWith('multipart/form-data;') || !request.body) {
     return tryOnError('invalid_photo', 400);
   }
-  if (Number(request.headers.get('Content-Length')) > tryOnRequestLimit) {
+  if (Number(request.headers.get('Content-Length')) > requestLimit) {
     return tryOnError('photo_too_large', 413);
   }
 
@@ -22,7 +28,7 @@ export async function POST(request: Request) {
   const boundedBody = request.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, controller) {
       bytes += chunk.byteLength;
-      if (bytes > tryOnRequestLimit) {
+      if (bytes > requestLimit) {
         exceededLimit = true;
         controller.error(new Error('Upload is too large'));
         return;
