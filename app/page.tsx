@@ -1,4 +1,5 @@
 import { cookies } from 'next/headers';
+import { BackToTop } from './back-to-top';
 import { CommunityFeed } from './community-feed';
 import { discoverImageUrls } from './discover-images.mjs';
 import { ExploreHero } from './explore-hero';
@@ -18,6 +19,7 @@ export default async function HomePage() {
         <ExploreHero photoId={photoId} />
         <CommunityFeed imageUrls={imageUrls} />
       </div>
+      <BackToTop />
     </div>
   );
 }

@@ -9,7 +9,7 @@ export function ExploreHero({ photoId }: { photoId?: string }) {
     <section className={styles.hero} aria-labelledby="explore-hero-title">
       <div>
         <p className={styles.slogan}>CHẠM ĐỂ PHỐI, THỬ ĐỂ BẬT GU</p>
-        <h1 id="explore-hero-title">Mặc theo gu<br />của bạn.</h1>
+        <h1 id="explore-hero-title" tabIndex={-1}>Mặc theo gu<br />của bạn.</h1>
         <p className={styles.intro}>Khám phá cách phối guốc mộc từ cộng đồng Gót Mộc.</p>
         <a className={styles.link} href="#ban-phoi">Xem bản phối <ArrowDown size={17} aria-hidden="true" /></a>
       </div>
