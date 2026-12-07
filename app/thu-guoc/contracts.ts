@@ -4,6 +4,8 @@ export const photoFormatLabels = { 'image/jpeg': 'JPG', 'image/png': 'PNG', 'ima
 export const photoFormats = Object.keys(photoFormatLabels);
 export const maxPhotoLimitMb = 25;
 export const bytesPerMiB = 1024 * 1024;
+export const outfitReferenceType = 'image/jpeg';
+export const outfitReferenceLimit = bytesPerMiB;
 
 export type TryOnSettings = { enabled: boolean; photoLimitMb: number; formats: string[] };
 
@@ -57,6 +59,7 @@ export type TryOnSlotStatus = 'pending' | 'running' | 'ready' | 'failed';
 
 export type TryOnJob = {
   id: string;
+  kind?: 'shoe' | 'outfit';
   status: 'queued' | 'running' | 'done';
   expiresAt: number | null;
   slots: { shoeId: TryOnShoeId; status: TryOnSlotStatus; published: boolean; removed?: boolean }[];

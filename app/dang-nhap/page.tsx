@@ -3,13 +3,15 @@ import Link from 'next/link';
 import { Settings2 } from 'lucide-react';
 import { adminEmail, getAdminUser } from '../auth/admin';
 import { getAuthConfig } from '../auth/config';
+import { outfitReturnKey, outfitReturnUrl } from '../auth/outfit-return';
 import { getAuthUser } from '../auth/server';
 import { continueWithGoogle, signOut } from './actions';
 
 export const metadata: Metadata = { title: 'Tài khoản' };
 
-export default async function AccountPage({ searchParams }: { searchParams: Promise<{ loi?: string }> }) {
-  const [user, { loi }] = await Promise.all([getAuthUser(), searchParams]);
+export default async function AccountPage({ searchParams }: { searchParams: Promise<{ loi?: string; phoi?: string | string[] }> }) {
+  const [user, { loi, phoi }] = await Promise.all([getAuthUser(), searchParams]);
+  const returnKey = outfitReturnKey(phoi);
   const configured = Boolean(getAuthConfig());
   const admin = user?.email?.toLowerCase() === adminEmail ? await getAdminUser() : null;
 
@@ -28,6 +30,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
               {user.email && <p className="panel-note">{user.email}</p>}
               {loi === 'dang-xuat' && <p className="feedback" role="alert">Đăng xuất chưa thành công. Bạn có thể thử lại.</p>}
               <div className="panel-actions">
+                {returnKey && <Link className="button" href={outfitReturnUrl(returnKey)}>Tiếp tục thử bản phối</Link>}
                 {admin && <Link className="button" href="/quan-tri"><Settings2 size={18} aria-hidden="true" /> Quản trị</Link>}
                 <form action={signOut}><button type="submit" className="button button-secondary">Đăng xuất</button></form>
               </div>
@@ -36,6 +39,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             <>
               <p>Dùng tài khoản Google để đăng nhập hoặc tạo tài khoản The Gu.</p>
               <form action={continueWithGoogle}>
+                {returnKey && <input type="hidden" name="phoi" value={returnKey} />}
                 <button className="google-button" type="submit" disabled={!configured}>
                   <img src="/got-moc/google.svg" alt="" width={18} height={18} /> Tiếp tục với Google
                 </button>

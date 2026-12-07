@@ -1,4 +1,4 @@
-import { bytesPerMiB, jobIdPattern, parseTryOnPriorities, tryOnRequestLimit } from '../../thu-guoc/contracts';
+import { bytesPerMiB, jobIdPattern, outfitReferenceLimit, outfitReferenceType, parseTryOnPriorities, tryOnRequestLimit } from '../../thu-guoc/contracts';
 import { getTryOnSettings, tryOnError, tryOnOwner, tryOnSameOrigin, tryOnWorker } from '../../thu-guoc/server';
 import { getWorkerConnection } from '../../thu-guoc/worker-connection';
 
@@ -54,6 +54,7 @@ export async function POST(request: Request) {
 
   const photo = form.get('photo');
   const shoePhoto = form.get('shoePhoto');
+  const outfitPhoto = form.get('outfitPhoto');
   const shoeIds = form.get('shoeIds');
   const requestId = form.get('requestId');
   if (!(photo instanceof File) || !photo.size || !photoFormats.includes(photo.type) ||
@@ -62,6 +63,10 @@ export async function POST(request: Request) {
   }
   if (shoePhoto !== null && (!(shoePhoto instanceof File) || !shoePhoto.size || !photoFormats.includes(shoePhoto.type))) {
     return tryOnError('invalid_shoe_photo', 400);
+  }
+  if (outfitPhoto !== null && (!(outfitPhoto instanceof File) || !outfitPhoto.size || outfitPhoto.type !== outfitReferenceType ||
+      outfitPhoto.size > outfitReferenceLimit || shoePhoto !== null)) {
+    return tryOnError('invalid_outfit', 400);
   }
   if (photo.size > photoLimit || (shoePhoto && shoePhoto.size > photoLimit)) return tryOnError('photo_too_large', 413);
   if (shoeIds !== null && typeof shoeIds !== 'string') return tryOnError('invalid_selection', 400);
@@ -73,7 +78,8 @@ export async function POST(request: Request) {
   upload.set('photo', photo, 'photo');
   if (shoeIds !== null) upload.set('shoeIds', shoeIds);
   if (shoePhoto) upload.set('shoePhoto', shoePhoto, 'shoe');
+  if (outfitPhoto) upload.set('outfitPhoto', outfitPhoto, 'outfit.jpg');
   if (priorities.length) upload.set('priorities', priorities.join(','));
 
-  return tryOnWorker(owner.id, '/jobs', { method: 'POST', body: upload }, connection);
+  return tryOnWorker(owner.id, outfitPhoto ? '/outfit-jobs' : '/jobs', { method: 'POST', body: upload }, connection);
 }

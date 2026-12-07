@@ -3,11 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Shoe } from '../catalog';
 import seams from '../../public/wardrobe/studio-generated/seams.json';
-import { paintAccessory } from './accessory-layer';
 import type { Body, WardrobePhoto } from './wardrobe';
 
 type Point = readonly [x: number, y: number];
-type Rect = readonly [left: number, top: number, width: number, height: number];
 type Hand = { edge: readonly [Point, Point, Point]; outside?: readonly Point[] };
 type WaistJoin = {
   columns: number[];
@@ -20,7 +18,6 @@ type WaistJoin = {
 export type Pose = {
   armEdges: Point;
   hands: readonly [Hand, Hand];
-  ground: readonly [Rect, Rect];
 };
 
 type ModelProps = {
@@ -29,7 +26,6 @@ type ModelProps = {
   shoe: Shoe;
   top: WardrobePhoto | null;
   bottom: WardrobePhoto | null;
-  accessory: WardrobePhoto | null;
 };
 
 const canvasWidth = 480;
@@ -40,10 +36,22 @@ const assets = new Map<string, Promise<HTMLImageElement>>();
 
 // Keep decorative waistbands visible with fitted shirts. Peplums, corsets and ties hang free.
 const tuckedBottoms: Record<string, readonly string[]> = {
-  'shirt-2': ['pants-2', 'pants-3', 'pants-4', 'pants-8', 'pants-9', 'skirt-1', 'skirt-3', 'skirt-6', 'skirt-8'],
-  'shirt-8': ['pants-3', 'pants-8', 'skirt-1', 'skirt-6'],
-  'shirt-9': ['pants-3', 'pants-4', 'pants-6', 'pants-8', 'skirt-1', 'skirt-2', 'skirt-3', 'skirt-4', 'skirt-6', 'skirt-7', 'skirt-8'],
-  'shirt-10': ['pants-4', 'pants-8', 'skirt-1', 'skirt-2', 'skirt-6'],
+  'shirt-2': [
+    'pants-1', 'pants-2', 'pants-3', 'pants-4', 'pants-7', 'pants-8', 'pants-9', 'pants-10',
+    'skirt-1', 'skirt-3', 'skirt-6', 'skirt-8',
+  ],
+  'shirt-8': [
+    'pants-1', 'pants-2', 'pants-3', 'pants-7', 'pants-8', 'pants-9', 'pants-10',
+    'skirt-1', 'skirt-6',
+  ],
+  'shirt-9': [
+    'pants-1', 'pants-2', 'pants-3', 'pants-4', 'pants-6', 'pants-7', 'pants-8', 'pants-9', 'pants-10',
+    'skirt-1', 'skirt-2', 'skirt-3', 'skirt-4', 'skirt-6', 'skirt-7', 'skirt-8',
+  ],
+  'shirt-10': [
+    'pants-1', 'pants-2', 'pants-3', 'pants-4', 'pants-7', 'pants-8', 'pants-9', 'pants-10',
+    'skirt-1', 'skirt-2', 'skirt-6',
+  ],
 };
 
 function surface(width: number, height: number) {
@@ -77,19 +85,6 @@ function loadImage(src: string) {
 
 function loadGenerated(body: Body, itemId: string) {
   return loadImage(`/wardrobe/studio-generated/${body.id}/${itemId}.webp`);
-}
-
-function paintShadow(context: CanvasRenderingContext2D, [left, top, span, length]: Rect) {
-  const { width, height } = context.canvas;
-  context.save();
-  context.translate((left + span / 2) * width, (top + length - .004) * height);
-  context.scale(span * width * .53, height * .014);
-  const shadow = context.createRadialGradient(0, 0, 0, 0, 0, 1);
-  shadow.addColorStop(0, 'rgba(41, 30, 24, .38)');
-  shadow.addColorStop(1, 'rgba(41, 30, 24, 0)');
-  context.fillStyle = shadow;
-  context.fillRect(-1, -1, 2, 2);
-  context.restore();
 }
 
 function seamPath(context: CanvasRenderingContext2D, columns: number[], edge: number[], offset = 0) {
@@ -149,10 +144,11 @@ function paintOutfit(context: CanvasRenderingContext2D, upper: HTMLImageElement,
 
   if (hasOverlap) {
     const shadow = context.createLinearGradient(columns[0], 0, columns[columns.length - 1], 0);
-    shadow.addColorStop(0, 'transparent');
-    shadow.addColorStop(.18, 'rgba(31, 21, 19, .21)');
-    shadow.addColorStop(.82, 'rgba(31, 21, 19, .21)');
-    shadow.addColorStop(1, 'transparent');
+    // The seam path also crosses the arms. Keep its shadow inside the waistband.
+    shadow.addColorStop(.13, 'transparent');
+    shadow.addColorStop(.26, 'rgba(31, 21, 19, .21)');
+    shadow.addColorStop(.74, 'rgba(31, 21, 19, .21)');
+    shadow.addColorStop(.87, 'transparent');
     context.save();
     context.globalCompositeOperation = 'source-atop';
     context.beginPath();
@@ -164,17 +160,15 @@ function paintOutfit(context: CanvasRenderingContext2D, upper: HTMLImageElement,
   }
 }
 
-async function renderModel({ body, pose, top, bottom, shoe, accessory }: ModelProps) {
-  const [upper, lower, feet, decoration] = await Promise.all([
+export async function renderModel({ body, pose, top, bottom, shoe }: ModelProps) {
+  const [upper, lower, feet] = await Promise.all([
     top && loadGenerated(body, top.id),
     loadGenerated(body, bottom?.id ?? 'base'),
     loadGenerated(body, shoe.id),
-    accessory && loadImage(`/wardrobe/studio-generated/accessories/${accessory.id}.webp`),
   ]);
   const context = surface(canvasWidth, Math.round(canvasWidth * body.image.height / body.image.width));
   const { width, height } = context.canvas;
 
-  for (const foot of pose.ground) paintShadow(context, foot);
   context.drawImage(feet, 0, 0, width, height);
 
   if (top && upper) {
@@ -193,7 +187,6 @@ async function renderModel({ body, pose, top, bottom, shoe, accessory }: ModelPr
   } else {
     context.drawImage(lower, 0, 0, width, height);
   }
-  if (accessory && decoration) paintAccessory(context, decoration, accessory.id, body.id);
   return context.canvas;
 }
 
@@ -213,7 +206,7 @@ export function ModelLayer(model: ModelProps) {
       target.width = frame.width;
       target.height = frame.height;
       context.drawImage(frame, 0, 0);
-      const items = [model.top?.name, model.bottom?.name, model.accessory?.name];
+      const items = [model.top?.name, model.bottom?.name];
       setRendered({ aspectRatio,
         label: [model.body.name, ...items, `guốc ${model.shoe.name}`].filter(Boolean).join(', ') });
       setFailed(false);

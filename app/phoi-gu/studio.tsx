@@ -3,35 +3,39 @@
 import { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Check, Sparkles } from 'lucide-react';
-import { shoes, shoeLink, type Shoe } from '../catalog';
+import { ArrowUpRight, Check, ChevronDown, Sparkles } from 'lucide-react';
+import { shoes, shoeImage, shoeLink, type Shoe } from '../catalog';
 import { ShoePicker } from '../shoe-picker';
-import { FrontPreview, type Outfit } from './front-preview';
+import { FrontPreview } from './front-preview';
+import { lookKey, type Outfit, type StudioLook } from './look';
 import { bodies, pieces, scenes, type Body, type WardrobePhoto } from './wardrobe';
 
 const categories = [
   { id: 'top', name: 'Áo' },
   { id: 'pants', name: 'Quần' },
   { id: 'skirt', name: 'Váy' },
-  { id: 'accessory', name: 'Phụ kiện' },
   { id: 'shoe', name: 'Guốc mộc' },
 ] as const;
 
 type Category = (typeof categories)[number]['id'];
+type Setting = 'body' | 'scene';
 
-export function Studio() {
-  const [selectedShoe, setSelectedShoe] = useState<Shoe>(shoes[1]);
-  const [body, setBody] = useState<Body>(bodies[0]);
-  const [scene, setScene] = useState(scenes[0]);
+const itemSizes = '(max-width: 760px) 31vw, (max-width: 1300px) 13vw, 145px';
+const settings = [
+  { id: 'body', label: 'Vóc dáng' },
+  { id: 'scene', label: 'Khung cảnh' },
+] as const;
+
+export function Studio({ initialLook }: { initialLook: StudioLook | null }) {
+  const [selectedShoe, setSelectedShoe] = useState<Shoe>(initialLook?.shoe ?? shoes[1]);
+  const [body, setBody] = useState<Body>(initialLook?.body ?? bodies[0]);
+  const [scene, setScene] = useState(initialLook?.scene ?? scenes[4]);
+  const [setting, setSetting] = useState<Setting | null>(null);
   const [category, setCategory] = useState<Category>('top');
-  const [outfit, setOutfit] = useState<Outfit>({
-    top: pieces.top[1], bottom: pieces.skirt[6], accessory: null,
+  const [outfit, setOutfit] = useState<Outfit>(initialLook?.outfit ?? {
+    top: pieces.top[1], bottom: pieces.skirt[6],
   });
-  const selectedPieces = [
-    { item: outfit.top, empty: 'Chưa chọn áo' },
-    { item: outfit.bottom, empty: 'Chưa chọn quần hoặc váy' },
-    { item: outfit.accessory, empty: 'Chưa chọn phụ kiện' },
-  ];
+  const selectedPieces = [outfit.top, outfit.bottom].filter(item => item !== null);
 
   function selectPiece(slot: keyof Outfit, item: WardrobePhoto) {
     setOutfit(current => ({ ...current, [slot]: current[slot]?.id === item.id ? null : item }));
@@ -41,83 +45,100 @@ export function Studio() {
     <div className="workbench">
       <section className="studio-preview" aria-label="Xem bản phối">
         <FrontPreview body={body} scene={scene} outfit={outfit} shoe={selectedShoe} />
-        <div className="studio-selected">
-          {selectedPieces.map(({ item, empty }) => (
-            item ? (
-              <figure key={empty}>
-                <span className="wardrobe-thumb">
-                  <Image src={item.image} alt="" fill sizes="(max-width: 660px) 28vw, 150px" />
-                </span>
-                <figcaption>{item.name}</figcaption>
-              </figure>
-            ) : <span key={empty} className="studio-empty-piece">{empty}</span>
-          ))}
+        <div className="studio-shoe-bar">
+          <a className="studio-shoe-link" href={shoeLink(selectedShoe.id)} aria-label={`Xem sản phẩm guốc ${selectedShoe.name}`}>
+            <span className="studio-shoe-thumb">
+              <Image src={shoeImage(selectedShoe.id)} alt="" fill sizes="64px" />
+            </span>
+            <span className="studio-shoe-label">
+              <span>Guốc đang phối</span>
+              <strong>{selectedShoe.name} <ArrowUpRight size={14} aria-hidden="true" /></strong>
+            </span>
+          </a>
+          <div className="studio-try-actions">
+            <Link className="button studio-try-on" href={{ pathname: '/thu-guoc', query: { phoi: lookKey({ body, scene, outfit, shoe: selectedShoe }) } }}>
+              <Sparkles size={16} aria-hidden="true" /> Thử bản phối
+            </Link>
+            <Link className="studio-try-shoe" href={`/thu-guoc?mau=${selectedShoe.id}`}>Chỉ thử guốc</Link>
+          </div>
         </div>
       </section>
 
-      <aside className="workbench-side" aria-label="Tủ phối">
-        <section className="panel">
-          <h2>Người mẫu và khung cảnh</h2>
-          <div className="wardrobe-settings">
-            <div>
-              <p id="body-setting">Vóc dáng</p>
-              <div className="wardrobe-buttons" role="group" aria-labelledby="body-setting">
-                {bodies.map(item => (
-                  <button key={item.id} type="button" aria-pressed={body.id === item.id} onClick={() => setBody(item)}>
-                    <Image src={item.image} width={24} height={32} className="body-thumb" alt="" />
-                    {item.name}
-                    <Check className="wardrobe-check" size={15} aria-hidden="true" />
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <p id="scene-setting">Khung cảnh</p>
-              <div className="wardrobe-buttons" role="group" aria-labelledby="scene-setting">
-                {scenes.map(item => (
-                  <button key={item.id} type="button" aria-pressed={scene.id === item.id} onClick={() => setScene(item)}>
-                    <Image src={item.image} width={40} height={27} className="scene-thumb" alt="" />
-                    {item.name}
-                    <Check className="wardrobe-check" size={15} aria-hidden="true" />
-                  </button>
-                ))}
-              </div>
-            </div>
+      <aside className="workbench-side" aria-label="Tùy chỉnh bản phối">
+        <div className="studio-settings">
+          <div className="studio-setting-buttons">
+            {settings.map(({ id, label }) => {
+              const item = id === 'body' ? body : scene;
+              return (
+                <button key={id} id={`studio-${id}-button`} type="button" className="studio-setting"
+                  aria-expanded={setting === id} aria-controls={`studio-${id}-options`}
+                  onClick={() => setSetting(current => current === id ? null : id)}>
+                  <span className={`studio-setting-photo studio-setting-photo-${id}`}>
+                    <Image src={item.image} alt="" fill sizes="48px" />
+                  </span>
+                  <span className="studio-setting-label"><span>{label}</span><strong>{item.name}</strong></span>
+                  <ChevronDown className="studio-setting-chevron" size={16} aria-hidden="true" />
+                </button>
+              );
+            })}
           </div>
-        </section>
-        <section className="panel">
-          <h2>Tủ đồ</h2>
-          <div className="wardrobe-buttons" role="group" aria-label="Loại trang phục và phụ kiện">
+          <div className="studio-options studio-body-options" id="studio-body-options" role="group"
+            aria-labelledby="studio-body-button" hidden={setting !== 'body'}>
+            {setting === 'body' && bodies.map(item => (
+              <StudioOption key={item.id} name={item.name} image={item.image} selected={body.id === item.id} onClick={() => setBody(item)} />
+            ))}
+          </div>
+          <div className="studio-options studio-scene-options" id="studio-scene-options" role="group"
+            aria-labelledby="studio-scene-button" hidden={setting !== 'scene'}>
+            {setting === 'scene' && scenes.map(item => (
+              <StudioOption key={item.id} name={item.name} image={item.image} selected={scene.id === item.id} onClick={() => setScene(item)} />
+            ))}
+          </div>
+        </div>
+
+        <section className="studio-wardrobe" aria-labelledby="studio-wardrobe-heading">
+          <h2 id="studio-wardrobe-heading">Tủ đồ</h2>
+          <div className="studio-categories" role="group" aria-label="Danh mục tủ đồ">
             {categories.map(item => (
               <button key={item.id} type="button" aria-pressed={category === item.id} onClick={() => setCategory(item.id)}>{item.name}</button>
             ))}
           </div>
           {category === 'shoe' ? <ShoePicker value={selectedShoe} onChange={setSelectedShoe} /> : (
-            <div className="shoe-picker" role="group" aria-label="Chọn món">
+            <div className="studio-options" role="group" aria-label="Chọn món">
               {pieces[category].map(item => {
                 const slot = category === 'pants' || category === 'skirt' ? 'bottom' : category;
-                const selected = outfit[slot]?.id === item.id;
                 return (
-                  <button key={item.id} type="button" className="shoe-option" aria-pressed={selected}
-                    onClick={() => selectPiece(slot, item)}>
-                    <span className="wardrobe-thumb">
-                      <Image src={item.image} alt="" fill sizes="(max-width: 660px) 28vw, 150px" />
-                      {selected && <span className="shoe-check"><Check size={13} aria-hidden="true" /></span>}
-                    </span>
-                    <span>{item.name}</span>
-                  </button>
+                  <StudioOption key={item.id} name={item.name} image={item.image} selected={outfit[slot]?.id === item.id}
+                    onClick={() => selectPiece(slot, item)} />
                 );
               })}
             </div>
           )}
-          <div className="panel-actions">
-            <Link className="button" href={`/thu-guoc?mau=${selectedShoe.id}`}>
-              <Sparkles size={16} aria-hidden="true" /> Thử {selectedShoe.name}
-            </Link>
-            <a className="text-link" href={shoeLink(selectedShoe.id)}>Xem sản phẩm</a>
-          </div>
+          {selectedPieces.length > 0 && (
+            <div className="studio-outfit">
+              <p id="studio-outfit-label">Đang phối</p>
+              <ul aria-labelledby="studio-outfit-label">
+                {selectedPieces.map(item => <li key={item.id}>{item.name}</li>)}
+              </ul>
+            </div>
+          )}
         </section>
       </aside>
     </div>
+  );
+}
+
+function StudioOption({ name, image, selected, onClick }: Pick<WardrobePhoto, 'name' | 'image'> & {
+  selected: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button type="button" className="studio-option" aria-pressed={selected} onClick={onClick}>
+      <span className="studio-option-photo">
+        <Image src={image} alt="" fill sizes={itemSizes} />
+        {selected && <span className="studio-option-check"><Check size={14} aria-hidden="true" /></span>}
+      </span>
+      <span>{name}</span>
+    </button>
   );
 }

@@ -3,27 +3,33 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getAuthConfig } from '../auth/config';
+import { outfitReturnCookie, outfitReturnKey } from '../auth/outfit-return';
 import { googleSignInCookiePath, googleSignInStartedCookie } from '../auth/quiz-invite';
 import { createAuthClient } from '../auth/server';
 
-export async function continueWithGoogle() {
+export async function continueWithGoogle(form?: FormData) {
+  const returnKey = outfitReturnKey(form?.get('phoi'));
+  const loginError = (error: string) => `/dang-nhap?${new URLSearchParams(returnKey ? { loi: error, phoi: returnKey } : { loi: error })}`;
   const config = getAuthConfig();
   const client = await createAuthClient();
-  if (!config || !client) redirect('/dang-nhap?loi=cau-hinh');
+  if (!config || !client) redirect(loginError('cau-hinh'));
 
   const { data, error } = await client.auth.signInWithOAuth({
     provider: 'google',
     options: { redirectTo: new URL('/auth/callback', config.appUrl).href, skipBrowserRedirect: true },
   });
 
-  if (error || !data.url) redirect('/dang-nhap?loi=google');
+  if (error || !data.url) redirect(loginError('google'));
 
-  (await cookies()).set(googleSignInStartedCookie, String(Date.now()), {
+  const jar = await cookies();
+  const options = {
     ...config.cookieOptions,
     path: googleSignInCookiePath,
-    sameSite: 'lax',
+    sameSite: 'lax' as const,
     maxAge: 30 * 60,
-  });
+  };
+  jar.set(googleSignInStartedCookie, String(Date.now()), options);
+  jar.set(outfitReturnCookie, returnKey ?? '', { ...options, httpOnly: true, maxAge: returnKey ? options.maxAge : 0 });
   redirect(data.url);
 }
 

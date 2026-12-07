@@ -29,6 +29,8 @@ Codex xử lý song song các mẫu được chọn, kể cả ảnh guốc ngư
 
 Worker lưu SQLite và ảnh riêng tư ở `~/.the-gu/try-on` theo mặc định. Ảnh đầu vào được xóa sau lượt thử. Kết quả riêng tư hết hạn sau 1 giờ kể từ lúc hoàn tất. Khi cùng tài khoản gửi lại cùng ảnh và lựa chọn mẫu, worker trả các ảnh đã sẵn sàng trong cache và giữ nguyên hạn xem. Lượt dùng cache không tính thêm hạn mức. Ảnh kết quả đăng lên Khám phá được lưu riêng trong SQLite và vẫn hiển thị sau khi lượt thử hết hạn. `TRY_ON_DATA_DIR` đổi nơi lưu. Hai biến hạn mức trong `.env.example` tính theo ngày Việt Nam. Khi đóng worker, lượt đang xử lý kết thúc với các ảnh đã hoàn thành và lượt đang chờ tiếp tục khi khởi động lại.
 
+Trong **Phối gu**, nút **Thử bản phối** gửi ảnh cá nhân cùng bản phối và cảnh đã chọn. Lượt thử dùng chung hạn mức với Thử guốc và xóa cả hai ảnh đầu vào khi hoàn tất. Cập nhật và khởi động lại worker khi triển khai bản web có tính năng này.
+
 Khám phá dùng cùng worker và SQLite để lưu bình luận, trả lời, lượt thích và thông báo theo tài khoản. Khởi động lại worker sau khi cập nhật để tự thêm các bảng vào cơ sở dữ liệu hiện có. Bài mới hiển thị tên Google đã dùng khi đăng. Các bài cũ còn liên kết với lượt thử được khôi phục chủ bài để nhận thông báo. Tương tác hoạt động khi worker và đăng nhập Google được cấu hình, kể cả khi tắt tạo ảnh bằng `TRY_ON_ENABLED=false`.
 
 ### Dùng Thử guốc AI trên Vercel

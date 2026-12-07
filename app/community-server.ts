@@ -1,6 +1,24 @@
 import { createAuthClient } from './auth/server';
 import { communityAuthorName, communityBodyLimit } from './community-contracts';
+import type { ExplorePosts, PublishedTryOnPost } from './thu-guoc/contracts';
 import { tryOnError, tryOnSameOrigin, tryOnWorker } from './thu-guoc/server';
+import { getWorkerConnection } from './thu-guoc/worker-connection';
+
+export async function explorePostsResponse(includeCatalog: boolean) {
+  const { connection, storage } = await getWorkerConnection();
+  if (includeCatalog && !connection && storage !== 'unavailable') {
+    return Response.json({ posts: [], hiddenSampleIds: [] }, { headers: { 'Cache-Control': 'private, no-store' } });
+  }
+  return tryOnWorker(null, includeCatalog ? '/posts?catalog=1' : '/posts', undefined, connection);
+}
+
+export async function getExploreFeed(): Promise<ExplorePosts | 'unavailable'> {
+  const response = await explorePostsResponse(true);
+  if (!response.ok) return 'unavailable';
+  const data: ExplorePosts | PublishedTryOnPost[] | null = await response.json().catch(() => null);
+  if (Array.isArray(data)) return { posts: data, hiddenSampleIds: [] };
+  return Array.isArray(data?.posts) && Array.isArray(data.hiddenSampleIds) ? data : 'unavailable';
+}
 
 export async function communityRequest(request: Request, path: string, requireUser = false) {
   const mutating = request.method !== 'GET';

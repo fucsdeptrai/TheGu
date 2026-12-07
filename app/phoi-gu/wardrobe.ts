@@ -37,11 +37,6 @@ import skirt5 from '../../data/wardrobe/studio/skirt-5.jpg';
 import skirt6 from '../../data/wardrobe/studio/skirt-6.jpg';
 import skirt7 from '../../data/wardrobe/studio/skirt-7.jpg';
 import skirt8 from '../../data/wardrobe/studio/skirt-8.jpg';
-import accessory1 from '../../data/wardrobe/studio/acessories-1.jpg';
-import accessory2 from '../../data/wardrobe/studio/acessories-2.jpg';
-import accessory3 from '../../data/wardrobe/studio/acessories-3.jpg';
-import accessory4 from '../../data/wardrobe/studio/acessories-4.jpg';
-import accessory5 from '../../data/wardrobe/studio/acessories-5.jpg';
 
 export type WardrobePhoto = { id: string; name: string; image: StaticImageData };
 
@@ -97,12 +92,5 @@ export const pieces = {
     { id: 'skirt-6', name: 'Váy kem thắt nơ', image: skirt6 },
     { id: 'skirt-7', name: 'Váy dài dáng rủ', image: skirt7 },
     { id: 'skirt-8', name: 'Váy dài xếp ly', image: skirt8 },
-  ],
-  accessory: [
-    { id: 'accessory-1', name: 'Kính đen', image: accessory1 },
-    { id: 'accessory-2', name: 'Túi đeo vai nâu', image: accessory2 },
-    { id: 'accessory-3', name: 'Túi đeo vai kem', image: accessory3 },
-    { id: 'accessory-4', name: 'Khuyên tai vàng', image: accessory4 },
-    { id: 'accessory-5', name: 'Đồng hồ mặt tròn', image: accessory5 },
   ],
 } satisfies Record<string, WardrobePhoto[]>;

@@ -7,9 +7,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { shoes, shoeImage } from '../app/catalog.ts';
-import { bytesPerMiB, customShoeId, defaultTryOnSettings, jobIdPattern, parseTryOnPriorities, tryOnRequestLimit, validTryOnSettings } from '../app/thu-guoc/contracts.ts';
+import { bytesPerMiB, customShoeId, defaultTryOnSettings, jobIdPattern, outfitReferenceLimit, outfitReferenceType, parseTryOnPriorities, tryOnRequestLimit, validTryOnSettings } from '../app/thu-guoc/contracts.ts';
 import { discardAntigravityConversation, renderAntigravityBatch } from './try-on-antigravity.mjs';
-import { CodexImageError, discardCodexImages, renderShoe } from './try-on-codex.mjs';
+import { CodexImageError, discardCodexImages, renderTryOn } from './try-on-codex.mjs';
 import { createTryOnR2 } from './try-on-r2.mjs';
 import { tryOnPromptVersion } from './try-on-prompt.mjs';
 import { openCommunityStore, readAction, requestAuthor } from './community-store.mjs';
@@ -25,6 +25,8 @@ const root = resolve(process.env.TRY_ON_DATA_DIR || join(homedir(), '.the-gu', '
 const jobsDir = join(root, 'jobs');
 const publicDir = fileURLToPath(new URL('../public/got-moc/', import.meta.url));
 const customReferenceFile = 'shoe-reference.webp';
+const outfitReferenceFile = 'outfit-reference.webp';
+const jobInputs = ['photo.jpg', customReferenceFile, outfitReferenceFile];
 const catalog = new Map(shoes.map(shoe => [shoe.id, {
   id: shoe.id,
   name: `Gót Mộc ${shoe.name}`,
@@ -61,6 +63,7 @@ db.exec(`
     expires_at INTEGER,
     photo_key TEXT,
     priorities TEXT,
+    kind TEXT NOT NULL DEFAULT 'shoe',
     UNIQUE (owner, request_id)
   );
   CREATE INDEX IF NOT EXISTS jobs_by_day ON jobs (day, owner);
@@ -96,6 +99,9 @@ if (!db.prepare('PRAGMA table_info(jobs)').all().some(column => column.name === 
 if (!db.prepare('PRAGMA table_info(jobs)').all().some(column => column.name === 'priorities')) {
   db.exec('ALTER TABLE jobs ADD COLUMN priorities TEXT');
 }
+if (!db.prepare('PRAGMA table_info(jobs)').all().some(column => column.name === 'kind')) {
+  db.exec("ALTER TABLE jobs ADD COLUMN kind TEXT NOT NULL DEFAULT 'shoe'");
+}
 if (!db.prepare('PRAGMA table_info(slots)').all().some(column => column.name === 'r2_status')) {
   db.exec('ALTER TABLE slots ADD COLUMN r2_status TEXT');
 }
@@ -126,9 +132,9 @@ const slotsByJob = db.prepare(`
 const activeByOwner = db.prepare("SELECT id FROM jobs WHERE owner = ? AND status IN ('queued', 'running')");
 const memberUsage = db.prepare('SELECT count(*) AS total FROM jobs WHERE day = ? AND owner = ?');
 const allUsage = db.prepare('SELECT count(*) AS total FROM jobs WHERE day = ?');
-const insertJob = db.prepare("INSERT INTO jobs (id, owner, request_id, day, created_at, photo_key, priorities, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'queued')");
+const insertJob = db.prepare("INSERT INTO jobs (id, owner, request_id, day, created_at, photo_key, priorities, kind, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued')");
 const insertSlot = db.prepare("INSERT INTO slots (job_id, shoe_id, status) VALUES (?, ?, 'pending')");
-const nextJob = db.prepare("SELECT id, created_at AS createdAt, priorities FROM jobs WHERE status = 'queued' ORDER BY created_at, id LIMIT 1");
+const nextJob = db.prepare("SELECT id, created_at AS createdAt, priorities, kind FROM jobs WHERE status = 'queued' ORDER BY created_at, id LIMIT 1");
 const setSlot = db.prepare('UPDATE slots SET status = ? WHERE job_id = ? AND shoe_id = ?');
 const readySlot = db.prepare("UPDATE slots SET status = 'ready', r2_status = ? WHERE job_id = ? AND shoe_id = ?");
 const storedSlot = db.prepare("UPDATE slots SET r2_status = 'stored' WHERE job_id = ? AND shoe_id = ?");
@@ -189,8 +195,7 @@ async function finishJob(id) {
   db.prepare("UPDATE slots SET status = 'failed' WHERE job_id = ? AND status IN ('pending', 'running')").run(id);
   const dir = join(jobsDir, id);
   const files = [
-    rm(join(dir, 'photo.jpg'), { force: true }),
-    rm(join(dir, customReferenceFile), { force: true }),
+    ...jobInputs.map(file => rm(join(dir, file), { force: true })),
     rm(join(dir, 'antigravity'), { recursive: true, force: true }),
     ...agyConversations.all(id).map(conversation => discardAntigravityConversation(agyHome, conversation.id)),
   ];
@@ -221,12 +226,14 @@ async function runQueue() {
     const job = nextJob.get();
     if (!job) return;
 
-    const { id } = job;
+    const { id, kind } = job;
     const priorities = parseTryOnPriorities(job.priorities) ?? [];
     const dir = join(jobsDir, id);
-    const selectedShoes = slotsByJob.all(id).map(({ shoeId }) => shoeId === customShoeId
-      ? { id: shoeId, name: 'uploaded footwear', reference: join(dir, customReferenceFile) }
-      : catalog.get(shoeId));
+    const selectedShoes = slotsByJob.all(id).map(({ shoeId }) => {
+      if (kind === 'outfit') return { ...catalog.get(shoeId), reference: join(dir, outfitReferenceFile) };
+      if (shoeId === customShoeId) return { id: shoeId, name: 'uploaded footwear', reference: join(dir, customReferenceFile) };
+      return catalog.get(shoeId);
+    });
     const queueMs = Date.now() - job.createdAt;
     const startedAt = performance.now();
     let firstImageAt;
@@ -242,7 +249,7 @@ async function runQueue() {
       const firstImageMs = firstImageAt === undefined ? 'n/a' : Math.round(firstImageAt - startedAt);
       const lastImageMs = lastImageAt === undefined ? 'n/a' : Math.round(lastImageAt - startedAt);
       const finishMs = Math.round(performance.now() - startedAt);
-      console.log(`Thử guốc: ${provider} ${count}/${selectedShoes.length}, queue_ms=${queueMs}, first_image_ms=${firstImageMs}, last_image_ms=${lastImageMs}, finish_ms=${finishMs}.`);
+      console.log(`${kind === 'outfit' ? 'Thử bản phối' : 'Thử guốc'}: ${provider} ${count}/${selectedShoes.length}, queue_ms=${queueMs}, first_image_ms=${firstImageMs}, last_image_ms=${lastImageMs}, finish_ms=${finishMs}.`);
     }
     db.prepare("UPDATE jobs SET status = 'running' WHERE id = ?").run(id);
     if (provider === 'antigravity') {
@@ -252,6 +259,7 @@ async function runQueue() {
           agyHome,
           dir,
           shoes: selectedShoes,
+          kind,
           priorities,
           signal: AbortSignal.any([stopSignal.signal, AbortSignal.timeout(renderTimeout)]),
           saveConversation: conversationId => saveAgyConversation.run(id, conversationId),
@@ -277,16 +285,17 @@ async function runQueue() {
           codexHome,
           dir,
           shoe,
+          kind,
           priorities,
           signal,
           saveThread: threadId => setThread.run(threadId, id, shoe.id),
         };
         try {
           try {
-            await renderShoe(render);
+            await renderTryOn(render);
           } catch (error) {
             if (signal.aborted || !(error instanceof CodexImageError) || error.message === 'missing thread') throw error;
-            await renderShoe(render);
+            await renderTryOn(render);
           }
           onReady(shoe.id);
         } catch (error) {
@@ -363,7 +372,7 @@ async function normalizePhoto(file, format) {
     .flatten({ background: '#ffffff' }).toFormat(format, { quality: 90 }).toBuffer();
 }
 
-async function submit(request, response, owner) {
+async function submit(request, response, owner, kind) {
   const settings = readSettings() ?? defaultTryOnSettings(true);
   if (!settings.enabled) return sendJson(response, 503, { error: 'unavailable' });
   const photoLimit = settings.photoLimitMb * bytesPerMiB;
@@ -391,11 +400,17 @@ async function submit(request, response, owner) {
   const requestId = form.get('requestId');
   const portrait = form.get('photo');
   const custom = form.get('shoePhoto');
+  const outfit = form.get('outfitPhoto');
   const selection = form.get('shoeIds');
   if (typeof requestId !== 'string' || !jobIdPattern.test(requestId) || !validPhoto(portrait, settings.formats)) {
     return sendJson(response, 400, { error: 'invalid_photo' });
   }
   if (custom !== null && !validPhoto(custom, settings.formats)) return sendJson(response, 400, { error: 'invalid_shoe_photo' });
+  if (kind === 'outfit'
+    ? !validPhoto(outfit, [outfitReferenceType]) || outfit.size > outfitReferenceLimit || custom !== null
+    : outfit !== null) {
+    return sendJson(response, 400, { error: 'invalid_outfit' });
+  }
   if (portrait.size > photoLimit || (custom && custom.size > photoLimit)) {
     return sendJson(response, 413, { error: 'photo_too_large' });
   }
@@ -409,22 +424,27 @@ async function submit(request, response, owner) {
   if (custom) shoeIds.push(customShoeId);
   const priorities = parseTryOnPriorities(form.get('priorities'));
   if (!priorities) return sendJson(response, 400, { error: 'invalid_priorities' });
+  if (kind === 'outfit' && (selection === null || shoeIds.length !== 1 || priorities.length)) {
+    return sendJson(response, 400, { error: 'invalid_outfit' });
+  }
   const priorityKey = priorities.join(',');
 
   const previous = replayRequest(owner, requestId, Date.now());
   if (previous) return sendJson(response, previous.status, previous.body);
 
+  const referenceFile = outfit || custom;
   const [photo, reference] = await Promise.all([
     normalizePhoto(portrait, 'jpeg').catch(() => null),
-    custom ? normalizePhoto(custom, 'webp').catch(() => null) : null,
+    referenceFile ? normalizePhoto(referenceFile, 'webp').catch(() => null) : null,
   ]);
   if (!photo) return sendJson(response, 400, { error: 'invalid_photo' });
   if (custom && !reference) return sendJson(response, 400, { error: 'invalid_shoe_photo' });
+  if (outfit && !reference) return sendJson(response, 400, { error: 'invalid_outfit' });
 
   const photoHash = createHmac('sha256', token).update(`${owner}\0${provider}\0${tryOnPromptVersion}\0`);
   if (priorityKey) photoHash.update(`priorities\0${priorityKey}\0`);
   photoHash.update(photo);
-  if (reference) photoHash.update('\0custom\0').update(reference);
+  if (reference) photoHash.update(outfit ? '\0outfit-v1\0' : '\0custom\0').update(reference);
   const photoKey = photoHash.digest('hex');
   const known = checkNewJob(owner, requestId, Date.now(), photoKey, shoeIds);
   if (known) return sendJson(response, known.status, known.body);
@@ -435,7 +455,7 @@ async function submit(request, response, owner) {
   try {
     await mkdir(dir, { mode: 0o700 });
     await writeFile(join(dir, 'photo.jpg'), photo, { mode: 0o600 });
-    if (reference) await writeFile(join(dir, customReferenceFile), reference, { mode: 0o600 });
+    if (reference) await writeFile(join(dir, outfit ? outfitReferenceFile : customReferenceFile), reference, { mode: 0o600 });
 
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -445,7 +465,7 @@ async function submit(request, response, owner) {
         db.exec('ROLLBACK');
         return sendJson(response, conflict.status, conflict.body);
       }
-      insertJob.run(id, owner, requestId, quotaDay(now), now, photoKey, priorityKey || null);
+      insertJob.run(id, owner, requestId, quotaDay(now), now, photoKey, priorityKey || null, kind);
       for (const shoeId of shoeIds) insertSlot.run(id, shoeId);
       db.exec('COMMIT');
       committed = true;
@@ -510,7 +530,9 @@ async function handle(request, response) {
     return community.handle(request, response, base, id, owner ?? null);
   }
   if (typeof owner !== 'string' || !jobIdPattern.test(owner)) return sendJson(response, 403, { error: 'forbidden' });
-  if (base === 'jobs' && !id && request.method === 'POST') return submit(request, response, owner);
+  if ((base === 'jobs' || base === 'outfit-jobs') && id === undefined && request.method === 'POST') {
+    return submit(request, response, owner, base === 'outfit-jobs' ? 'outfit' : 'shoe');
+  }
   const publishing = request.method === 'POST' && Boolean(shoeId);
   if (base !== 'jobs' || !id || !jobIdPattern.test(id) || extra !== undefined || (!publishing && request.method !== 'GET')) {
     return sendJson(response, 404, { error: 'not_found' });
@@ -520,7 +542,7 @@ async function handle(request, response) {
   if (!job) return sendJson(response, 404, { error: 'not_found' });
   const slots = slotsByJob.all(id);
   if (!shoeId) return sendJson(response, 200, {
-    id, status: job.status, expiresAt: job.expires_at,
+    id, kind: job.kind, status: job.status, expiresAt: job.expires_at,
     slots: slots.map(({ shoeId, status, postId, removed }) => ({ shoeId, status, published: Boolean(postId), removed: Boolean(removed) })),
   });
   const slot = slots.find(slot => slot.shoeId === shoeId);
@@ -572,7 +594,7 @@ await new Promise((resolve, reject) => {
 // A previous worker may have exited during generation. Completed slots remain visible.
 for (const { id } of db.prepare("SELECT id FROM jobs WHERE status = 'running'").all()) await finishJob(id);
 for (const { id } of db.prepare("SELECT id FROM jobs WHERE status = 'done'").all()) {
-  await Promise.all(['photo.jpg', customReferenceFile].map(file => rm(join(jobsDir, id, file), { force: true })));
+  await Promise.all(jobInputs.map(file => rm(join(jobsDir, id, file), { force: true })));
 }
 for (const entry of await readdir(jobsDir, { withFileTypes: true })) {
   if (entry.isDirectory() && jobIdPattern.test(entry.name) && !db.prepare('SELECT id FROM jobs WHERE id = ?').get(entry.name)) {

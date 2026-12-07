@@ -5,6 +5,8 @@ import dynamic from 'next/dynamic';
 import { Camera, Check, ChevronDown, ClipboardPaste, ImagePlus, Sparkles, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { shoeLink, type Shoe, type ShoeId } from '../catalog';
+import { FrontPreview } from '../phoi-gu/front-preview';
+import { lookKey, type StudioLook } from '../phoi-gu/look';
 import { ShoeThumbnail } from '../shoe-thumbnail';
 import { bytesPerMiB, customShoeId, customShoeName, defaultTryOnSettings, jobIdPattern, photoFormatLabels, tryOnPriorities, validTryOnSettings, type TryOnJob, type TryOnPriority, type TryOnSettings, type TryOnShoeId } from './contracts';
 
@@ -32,6 +34,7 @@ function submitErrorMessage(settings: TryOnSettings, error?: string) {
   switch (error) {
     case 'invalid_photo': return `Không đọc được ảnh. Hãy chọn ảnh tĩnh ${formatNames(settings.formats)}.`;
     case 'invalid_shoe_photo': return `Không đọc được ảnh guốc. Hãy chọn ảnh tĩnh ${formatNames(settings.formats)}.`;
+    case 'invalid_outfit': return 'Chưa đọc được ảnh bản phối. Hãy tải lại trang và thử lại.';
     case 'invalid_selection': return 'Hãy chọn ít nhất một mẫu guốc hoặc thêm ảnh guốc của bạn.';
     case 'invalid_priorities': return 'Các tùy chọn nâng cao không hợp lệ. Hãy tải lại trang và thử lại.';
     case 'photo_too_large': return `Chưa thể gửi ảnh. Hãy chọn ảnh nhỏ hơn (tối đa ${settings.photoLimitMb} MB mỗi ảnh).`;
@@ -42,8 +45,9 @@ function submitErrorMessage(settings: TryOnSettings, error?: string) {
   }
 }
 
-export function TryOn({ shoes, member, initialJobId }: {
+export function TryOn({ shoes, look, member, initialJobId }: {
   shoes: Shoe[];
+  look: StudioLook | null;
   member: boolean;
   initialJobId: string | null;
 }) {
@@ -63,7 +67,7 @@ export function TryOn({ shoes, member, initialJobId }: {
   const settings = loadedSettings ?? unavailableSettings;
   const active = !!jobId && job?.status !== 'done';
   const locked = submitting || active;
-  const hasSelection = selectedShoes.length > 0 || photos.shoe !== null;
+  const hasSelection = Boolean(look) || selectedShoes.length > 0 || photos.shoe !== null;
   const canGenerate = photos.person?.loaded && (!photos.shoe || photos.shoe.loaded) && hasSelection && !locked && !busyUpload;
 
   useEffect(() => {
@@ -177,9 +181,16 @@ export function TryOn({ shoes, member, initialJobId }: {
       const form = new FormData();
       form.set('requestId', requestId.current);
       form.set('photo', person, 'photo');
-      form.set('shoeIds', selectedShoes.join(','));
-      if (shoe) form.set('shoePhoto', shoe, 'shoe');
-      if (priorities.length) form.set('priorities', priorities.join(','));
+      if (look) {
+        const { prepareLook } = await import('../phoi-gu/prepare-look');
+        const reference = await prepareLook(look).catch(() => { throw new Error('invalid_outfit'); });
+        form.set('shoeIds', look.shoe.id);
+        form.set('outfitPhoto', reference, 'outfit.jpg');
+      } else {
+        form.set('shoeIds', selectedShoes.join(','));
+        if (shoe) form.set('shoePhoto', shoe, 'shoe');
+        if (priorities.length) form.set('priorities', priorities.join(','));
+      }
       const response = await fetch(endpoint, { method: 'POST', body: form });
       const data: { id?: string; error?: string } = await response.json().catch(() => response.status === 413 ? { error: 'photo_too_large' } : {});
       if ((response.ok || response.status === 409) && data.id && jobIdPattern.test(data.id)) {
@@ -217,14 +228,42 @@ export function TryOn({ shoes, member, initialJobId }: {
         ? `Đang xử lý · ${readyCount}/${job.slots.length} ảnh đã xong.`
         : jobId || submitting ? 'Đang gửi lượt thử…' : '';
 
+  const actions = (
+    <>
+      {settings.enabled && member && (
+        <button type="button" className="button try-on-submit" disabled={!canGenerate} onClick={generate}>
+          <Sparkles size={20} aria-hidden="true" /> {submitting ? 'Đang gửi ảnh…' : 'Tạo ảnh'}
+        </button>
+      )}
+      {settings.enabled && !member && (
+        <Link className="button try-on-login" href={look ? { pathname: '/dang-nhap', query: { phoi: lookKey(look) } } : '/dang-nhap'}>
+          Đăng nhập để tạo ảnh
+        </Link>
+      )}
+      {loadedSettings && !settings.enabled && <p className="panel-note">Tính năng tạo ảnh đang tạm đóng.</p>}
+      {!loadedSettings && <p className="panel-note" role="status">Đang tải cấu hình {look ? 'thử bản phối' : 'thử guốc'}…</p>}
+      {error && <p className="feedback" role="alert">{error}</p>}
+    </>
+  );
+
   return (
-    <div className="try-on">
+    <div className={look ? 'try-on outfit-try-on' : 'try-on'}>
+      {look && (
+        <section className="outfit-reference" aria-labelledby="outfit-reference-title">
+          <h2 id="outfit-reference-title">Bản phối đã chọn</h2>
+          <FrontPreview {...look} />
+          <p className="panel-note">{[look.outfit.top?.name, look.outfit.bottom?.name, look.shoe.name, look.scene.name].filter(Boolean).join(' · ')}</p>
+        </section>
+      )}
       <section className="panel photo-panel" aria-labelledby="photo-title">
         <h2 id="photo-title">Ảnh của bạn</h2>
-        <p className="panel-note">Dùng ảnh toàn thân của một người, thấy rõ cả hai bàn chân.</p>
+        <p className="panel-note">{look
+          ? 'Chọn ảnh toàn thân, thấy rõ khuôn mặt. AI sẽ đặt bạn vào khung cảnh với bản phối đã chọn.'
+          : 'Dùng ảnh toàn thân của một người, thấy rõ cả hai bàn chân.'}</p>
         {renderUpload('person', 'Ảnh cá nhân')}
+        {look && actions}
       </section>
-      <section className="panel" aria-labelledby="shoe-title">
+      {!look && <section className="panel" aria-labelledby="shoe-title">
         <h2 id="shoe-title">Chọn guốc để thử</h2>
         <div className="shoe-picker" role="group" aria-labelledby="shoe-title">
           {shoes.map(shoe => {
@@ -268,20 +307,12 @@ export function TryOn({ shoes, member, initialJobId }: {
             </fieldset>
           </details>
         )}
-        {settings.enabled && member && (
-          <button type="button" className="button try-on-submit" disabled={!canGenerate} onClick={generate}>
-            <Sparkles size={20} aria-hidden="true" /> {submitting ? 'Đang gửi ảnh…' : 'Tạo ảnh'}
-          </button>
-        )}
-        {settings.enabled && !member && <Link className="button try-on-login" href="/dang-nhap">Đăng nhập để tạo ảnh</Link>}
-        {loadedSettings && !settings.enabled && <p className="panel-note">Tính năng tạo ảnh đang tạm đóng.</p>}
-        {!loadedSettings && <p className="panel-note" role="status">Đang tải cấu hình thử guốc…</p>}
-        {error && <p className="feedback" role="alert">{error}</p>}
-      </section>
+        {actions}
+      </section>}
 
       {(progress || statusError) && (
-        <section className="panel" aria-labelledby="try-on-results">
-          <h2 id="try-on-results">Kết quả thử guốc</h2>
+        <section className="panel try-on-output" aria-labelledby="try-on-results">
+          <h2 id="try-on-results">{(job ? job.kind === 'outfit' : look) ? 'Kết quả thử bản phối' : 'Kết quả thử guốc'}</h2>
           {progress && <p className="panel-note" role="status">{progress}</p>}
           {statusError && <p className="feedback" role="alert">{statusError}</p>}
           {readyCount > 0 && <p className="panel-note">Ảnh bạn đăng sẽ hiển thị công khai trên Khám phá.</p>}

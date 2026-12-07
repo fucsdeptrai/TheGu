@@ -82,7 +82,7 @@ function TabSkeleton({ page }: { page?: (typeof destinations)[number] }) {
   const studio = page?.href === '/phoi-gu';
   return (
     <section className={`wrap subpage ${studio ? 'studio-page' : 'try-on-page'}`} aria-busy="true" aria-label={page?.name ?? 'Đang tải'}>
-      {page && <header className="page-heading"><h1>{page.name}</h1></header>}
+      {page && <header className={studio ? 'studio-heading' : 'page-heading'}><h1>{page.name}</h1></header>}
       <div className={studio ? 'workbench route-skeleton' : 'route-skeleton'} aria-hidden="true">
         {studio && <div className="studio-preview"><div className="studio-stage" /></div>}
         <div className="panel">

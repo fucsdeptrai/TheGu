@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import sharp from 'sharp';
 import { jobIdPattern } from '../app/thu-guoc/contracts.ts';
-import { footwearOnly, tryOnPriorityInstructions } from './try-on-prompt.mjs';
+import { footwearOnly, outfitTryOnInstructions, tryOnPriorityInstructions } from './try-on-prompt.mjs';
 
 export class CodexImageError extends Error {}
 
@@ -13,11 +13,15 @@ export function discardCodexImages(codexHome, threadId) {
   return rm(join(codexHome, 'generated_images', threadId), { recursive: true, force: true });
 }
 
-export async function renderShoe({ codexBin, codexHome, dir, shoe, priorities, signal, saveThread }) {
+export async function renderTryOn({ codexBin, codexHome, dir, shoe, kind, priorities, signal, saveThread }) {
   const sessionDir = join(dir, `codex-${shoe.id}`);
   const original = join(sessionDir, 'photo.jpg');
   const reference = join(sessionDir, 'reference.webp');
-  const prompt = [
+  const prompt = kind === 'outfit' ? [
+    'Make a photorealistic outfit try-on. Call image_gen.imagegen exactly once with num_last_images_to_include=2, then stop.',
+    'The first attached image is the styling scene to edit. The second image is the portrait whose person to put in that scene.',
+    outfitTryOnInstructions,
+  ].join(' ') : [
     'Make a photorealistic virtual footwear try-on. Call image_gen.imagegen exactly once with num_last_images_to_include=2, then stop.',
     `The first attached image is the original to edit. The second is the product reference for ${shoe.name}.`,
     'In the original, replace only the footwear on both feet with the same pair from the reference. Match the sole profile, cutouts, strap construction, colors and pattern of that specific product. Follow the original perspective and lighting.',
@@ -41,7 +45,8 @@ export async function renderShoe({ codexBin, codexHome, dir, shoe, priorities, s
       '--skip-git-repo-check', '--sandbox', 'read-only', '--enable', 'image_generation',
       '--disable', 'shell_tool', '--disable', 'incremental_tools', '--disable', 'view_image',
       '--disable', 'apps', '--disable', 'plugins', '--disable', 'hooks', '--disable', 'multi_agent',
-      '-c', 'web_search="disabled"', '-i', original, '-i', reference, '--', prompt,
+      '-c', 'web_search="disabled"',
+      ...(kind === 'outfit' ? ['-i', reference, '-i', original] : ['-i', original, '-i', reference]), '--', prompt,
     ], {
       cwd: sessionDir,
       env: {

@@ -1,7 +1,9 @@
+import { Suspense } from 'react';
 import { cookies } from 'next/headers';
 import { getAuthUser } from './auth/server';
 import { BackToTop } from './back-to-top';
 import { CommunityFeed } from './community-feed';
+import { getExploreFeed } from './community-server';
 import { discoverImageUrls } from './discover-images.mjs';
 import { ExploreHero } from './explore-hero';
 import { explorePhotoCookie } from './explore-photos';
@@ -12,7 +14,12 @@ export const dynamic = 'force-dynamic';
 
 const imageUrls = discoverImageUrls();
 
+async function ExploreFeed({ feed, signedIn }: { feed: ReturnType<typeof getExploreFeed>; signedIn: boolean }) {
+  return <CommunityFeed feed={await feed} imageUrls={imageUrls} signedIn={signedIn} workerConfigured={workerMayBeConfigured()} />;
+}
+
 export default async function HomePage() {
+  const feed = getExploreFeed();
   const [cookieStore, user] = await Promise.all([cookies(), getAuthUser()]);
   const photoId = cookieStore.get(explorePhotoCookie)?.value;
 
@@ -20,7 +27,11 @@ export default async function HomePage() {
     <div className="feed-page">
       <div className="feed-wrap">
         <ExploreHero photoId={photoId} />
-        <CommunityFeed key={user?.id ?? 'guest'} imageUrls={imageUrls} signedIn={Boolean(user)} workerConfigured={workerMayBeConfigured()} />
+        <div id="ban-phoi">
+          <Suspense fallback={<p className="panel-note" role="status">Đang tải bài viết…</p>}>
+            <ExploreFeed key={user?.id ?? 'guest'} feed={feed} signedIn={Boolean(user)} />
+          </Suspense>
+        </div>
       </div>
       <BackToTop />
     </div>

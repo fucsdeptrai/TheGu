@@ -54,9 +54,9 @@ Hai ảnh Dáng 3, `shirt-4` và `pants-1`, được tạo lại từ `shape-3/p
 
 Các ảnh Uy Linh Mộc của Dáng 1, 3 và 4, Wabi của Dáng 1 và Re:Play của Dáng 4 được tạo lại bằng ImageGen từ ảnh vóc dáng và ảnh sản phẩm. Prompt giới hạn vùng chỉnh sửa từ cổ chân trở xuống, lấy tư thế và hướng bàn chân từ ảnh vóc dáng. Ảnh sản phẩm chỉ cung cấp kiểu quai, chất liệu và hình dáng đế. Hai mũi chân của các dáng này cùng hướng về máy ảnh.
 
-### Phụ kiện
+### Ảnh phụ kiện lưu trữ
 
-Ảnh kính `glasses-front.webp` được tạo bằng ImageGen tích hợp từ ảnh sản phẩm `../studio/acessories-1.jpg`. Túi, khuyên tai và đồng hồ dùng ảnh sản phẩm và mặt nạ có sẵn. Bước chuẩn bị lưu năm ảnh đã tách nền trong `public/wardrobe/studio-generated/accessories/`. Trình duyệt đặt các ảnh theo vị trí mắt, tai, vai và cổ tay trên từng dáng.
+Ảnh kính `glasses-front.webp` được tạo bằng ImageGen tích hợp từ ảnh sản phẩm `../studio/acessories-1.jpg`. Túi, khuyên tai và đồng hồ dùng ảnh sản phẩm và mặt nạ có sẵn. Bước chuẩn bị lưu năm ảnh đã tách nền trong `public/wardrobe/studio-generated/accessories/` để lưu lại bộ ảnh phụ kiện.
 
 ```text
 Create an isolated photorealistic cutout of these exact black sunglasses from a truly straight-on, eye-level orthographic view, as seen on a face looking directly at the camera. Preserve the low, softly rectangular wraparound frames, small integrated bridge, glossy black acetate, thin rim thickness and charcoal tinted lenses. Symmetric identical left and right lens shapes from this viewing angle. Front silhouette about three times wider than it is tall, centered, with the bridge aligned between the lens centers. Open arms should recede behind the rims and be almost invisible in this projection. Keep subtle neutral studio reflections. One pair only, no face, no added details, no ground shadow, genuine transparent alpha outside the glasses and in the spaces above and below the bridge.
@@ -75,4 +75,4 @@ Dùng thư mục mặt nạ mới khi ảnh nguồn thay đổi. Bước Python 
 
 Bước chuẩn bị ảnh căn mép cẳng tay và làm đều tông da theo ảnh gốc của từng dáng. Khi dò đường ghép ở eo, mỗi dáng có khoảng hoành độ riêng để theo được gấu áo và cạp ra hai bên hông.
 
-File `hem-guides.json` dùng cùng hệ tọa độ để giữ gấu quần và váy dài khi bỏ giày của ảnh gốc. Mỗi quần có hai tung độ gấu, theo hai ống. Váy dài dùng các điểm dọc theo mép vải. Lớp guốc đã được vát trong suốt phía trên cổ chân để có thể nằm dưới lớp vải trên khung xem.
+File `hem-guides.json` dùng cùng hệ tọa độ để giữ gấu quần và váy dài khi bỏ giày của ảnh gốc. Mỗi quần có hai tung độ gấu, theo hai ống. Váy dài dùng các điểm dọc theo mép vải. Bước chuẩn bị căn và cân màu ở cổ chân, giữ phần quai phía trên mũi guốc và đặt bóng sát mép đế của từng chiếc. Lớp guốc nằm dưới gấu quần và váy trên khung xem.

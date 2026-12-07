@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } f
 import { ChevronLeft, ChevronRight, Grid2X2, Heart, MessageCircle, Rows2, X } from 'lucide-react';
 import { collections, gotMocProfileUrl, samplePosts, shoeLink, shoes, type Shoe } from './catalog';
 import type { CommunityAction, PostActivity, PostThread } from './community-contracts';
-import { customShoeId, customShoeName, type ExplorePosts, type PublishedTryOnPost } from './thu-guoc/contracts';
+import { customShoeId, customShoeName, type ExplorePosts } from './thu-guoc/contracts';
 
 const CommentsDialog = dynamic(() => import('./comments-dialog'));
 const filters = ['Tất cả', ...collections, 'Custom'] as const;
@@ -47,7 +47,8 @@ function observePostImage(image: HTMLImageElement, load: () => void) {
   };
 }
 
-export function CommunityFeed({ imageUrls, signedIn, workerConfigured }: {
+export function CommunityFeed({ feed, imageUrls, signedIn, workerConfigured }: {
+  feed: ExplorePosts | 'unavailable';
   imageUrls: Record<string, string>;
   signedIn: boolean;
   workerConfigured: boolean;
@@ -55,21 +56,18 @@ export function CommunityFeed({ imageUrls, signedIn, workerConfigured }: {
   const search = useSearchParams();
   const [filter, setFilter] = useState<Filter>('Tất cả');
   const [view, setView] = useState<'list' | 'grid'>('grid');
-  const [feed, setFeed] = useState<ExplorePosts | 'unavailable' | null>(
-    workerConfigured ? null : { posts: [], hiddenSampleIds: [] },
-  );
   const [previewPostId, setPreviewPostId] = useState<string | null>(null);
   const [activity, setActivity] = useState<Record<string, PostActivity>>({});
   const [targetComment, setTargetComment] = useState<string | null>(null);
   const preview = useRef<HTMLDialogElement>(null);
   const previewTrigger = useRef<HTMLButtonElement>(null);
   const previewDirection = useRef<'previous' | 'next' | null>(null);
-  const memberPosts: Post[] = (!feed || feed === 'unavailable' ? [] : feed.posts).map(post => {
+  const memberPosts: Post[] = (feed === 'unavailable' ? [] : feed.posts).map(post => {
     const shoe = shoes.find(shoe => shoe.id === post.shoeId);
     const title = post.shoeId === customShoeId ? 'Thử guốc tự chọn' : `Thử guốc ${shoe?.name}`;
     return { id: post.id, date: new Date(post.createdAt).toISOString(), shoe, image: `/api/kham-pha/${post.id}`, alt: title, title, published: true, authorName: post.authorName };
   });
-  const visibleSamples = !feed || feed === 'unavailable' ? [] : samplePosts.filter(post => !feed.hiddenSampleIds.includes(post.id));
+  const visibleSamples = feed === 'unavailable' ? [] : samplePosts.filter(post => !feed.hiddenSampleIds.includes(post.id));
   const allPosts: Post[] = [...memberPosts, ...visibleSamples];
   const linkedPostId = allPosts.find(post => post.id === search.get('bai'))?.id;
   const linkedComment = search.get('binh-luan');
@@ -84,18 +82,6 @@ export function CommunityFeed({ imageUrls, signedIn, workerConfigured }: {
     if (!workerConfigured) return;
     const controller = new AbortController();
 
-    async function loadPublishedPosts() {
-      try {
-        const response = await fetch('/api/kham-pha?catalog=1', { signal: controller.signal });
-        if (!response.ok) throw new Error('Feed unavailable');
-        const data: ExplorePosts | PublishedTryOnPost[] = await response.json();
-        if (!controller.signal.aborted) setFeed(Array.isArray(data) ? { posts: data, hiddenSampleIds: [] } : data);
-      } catch {
-        if (!controller.signal.aborted) setFeed('unavailable');
-      }
-    }
-
-    void loadPublishedPosts();
     fetch('/api/kham-pha/tuong-tac', { signal: controller.signal })
       .then(response => response.ok ? response.json() : null)
       .then(summaries => {
@@ -164,7 +150,7 @@ export function CommunityFeed({ imageUrls, signedIn, workerConfigured }: {
   }
 
   return (
-    <section id="ban-phoi" className="feed" data-view={view} aria-labelledby="feed-title">
+    <section className="feed" data-view={view} aria-labelledby="feed-title">
       <header className="feed-heading">
         <h2 id="feed-title">Bản phối cộng đồng</h2>
         <div className="feed-views" role="group" aria-label="Cách hiển thị">
@@ -181,8 +167,7 @@ export function CommunityFeed({ imageUrls, signedIn, workerConfigured }: {
           <button key={item} type="button" aria-pressed={filter === item} onClick={() => setFilter(item)}>{item}</button>
         ))}
       </div>
-      {!feed ? <p className="panel-note" role="status">Đang tải bài viết…</p> :
-        feed === 'unavailable' ? <p className="panel-note" role="status">Chưa tải được bài viết. Bạn có thể tải lại trang để thử lại.</p> :
+      {feed === 'unavailable' ? <p className="panel-note" role="status">Chưa tải được bài viết. Bạn có thể tải lại trang để thử lại.</p> :
         posts.length === 0 ? <p className="panel-note">Chưa có bài đăng trong mục này.</p> : view === 'list' ? (
         <div className="feed-grid">{posts.map((post, index) => renderPost(post, index === 0))}</div>
       ) : (
