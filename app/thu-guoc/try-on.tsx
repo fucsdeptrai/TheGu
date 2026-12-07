@@ -2,13 +2,14 @@
 
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import { Camera, Check, ClipboardPaste, ImagePlus, Sparkles, Upload } from 'lucide-react';
+import { Camera, Check, ChevronDown, ClipboardPaste, ImagePlus, Sparkles, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { shoeLink, type Shoe, type ShoeId } from '../catalog';
 import { ShoeThumbnail } from '../shoe-thumbnail';
-import { bytesPerMiB, customShoeId, customShoeName, jobIdPattern, photoFormatLabels, type TryOnJob, type TryOnSettings, type TryOnShoeId } from './contracts';
+import { bytesPerMiB, customShoeId, customShoeName, defaultTryOnSettings, jobIdPattern, photoFormatLabels, tryOnPriorities, validTryOnSettings, type TryOnJob, type TryOnPriority, type TryOnSettings, type TryOnShoeId } from './contracts';
 
 const endpoint = '/api/thu-guoc';
+const unavailableSettings = defaultTryOnSettings(false);
 const uploadThreshold = 1_800_000;
 const ResultsStack = dynamic(() => import('./results-stack'), {
   loading: () => <div className="try-on-deck-placeholder" aria-busy="true" aria-label="Đang tải kết quả" />,
@@ -32,6 +33,7 @@ function submitErrorMessage(settings: TryOnSettings, error?: string) {
     case 'invalid_photo': return `Không đọc được ảnh. Hãy chọn ảnh tĩnh ${formatNames(settings.formats)}.`;
     case 'invalid_shoe_photo': return `Không đọc được ảnh guốc. Hãy chọn ảnh tĩnh ${formatNames(settings.formats)}.`;
     case 'invalid_selection': return 'Hãy chọn ít nhất một mẫu guốc hoặc thêm ảnh guốc của bạn.';
+    case 'invalid_priorities': return 'Các tùy chọn nâng cao không hợp lệ. Hãy tải lại trang và thử lại.';
     case 'photo_too_large': return `Chưa thể gửi ảnh. Hãy chọn ảnh nhỏ hơn (tối đa ${settings.photoLimitMb} MB mỗi ảnh).`;
     case 'quota_exhausted': return 'Đã hết lượt thử hôm nay. Bạn có thể thử lại sau 0 giờ, giờ Việt Nam.';
     case 'job_expired': return 'Lượt thử trước đã hết hạn. Bạn có thể bấm Tạo ảnh để thử lại.';
@@ -40,27 +42,46 @@ function submitErrorMessage(settings: TryOnSettings, error?: string) {
   }
 }
 
-export function TryOn({ shoes, access, initialJobId, settings }: {
+export function TryOn({ shoes, member, initialJobId }: {
   shoes: Shoe[];
-  access: 'disabled' | 'guest' | 'member';
+  member: boolean;
   initialJobId: string | null;
-  settings: TryOnSettings;
 }) {
+  const [loadedSettings, setLoadedSettings] = useState<TryOnSettings | null>(null);
   const [jobId, setJobId] = useState(initialJobId);
   const [job, setJob] = useState<TryOnJob | null>(null);
   const [statusError, setStatusError] = useState('');
   const [photos, setPhotos] = useState<Record<PhotoTarget, PhotoPreview | null>>({ person: null, shoe: null });
   const [selectedShoes, setSelectedShoes] = useState<ShoeId[]>(() => shoes.map(shoe => shoe.id));
+  const [priorities, setPriorities] = useState<TryOnPriority[]>([]);
   const [pasteTarget, setPasteTarget] = useState<PhotoTarget>('person');
   const [busyUpload, setBusyUpload] = useState<PhotoTarget | null>(null);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const requestId = useRef<string | null>(null);
   const submittingRef = useRef(false);
+  const settings = loadedSettings ?? unavailableSettings;
   const active = !!jobId && job?.status !== 'done';
   const locked = submitting || active;
   const hasSelection = selectedShoes.length > 0 || photos.shoe !== null;
   const canGenerate = photos.person?.loaded && (!photos.shoe || photos.shoe.loaded) && hasSelection && !locked && !busyUpload;
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadSettings() {
+      try {
+        const response = await fetch(endpoint, { signal: controller.signal });
+        const data = response.ok ? await response.json() : null;
+        if (!controller.signal.aborted) setLoadedSettings(validTryOnSettings(data) ? data : unavailableSettings);
+      } catch {
+        if (!controller.signal.aborted) setLoadedSettings(unavailableSettings);
+      }
+    }
+
+    void loadSettings();
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     if (!jobId) return;
@@ -123,6 +144,7 @@ export function TryOn({ shoes, access, initialJobId, settings }: {
   }
 
   function renderUpload(target: PhotoTarget, label: string) {
+    if (!loadedSettings) return <div className="upload-area skeleton-area" aria-hidden="true" />;
     return (
       <PhotoCapture label={label} preview={photos[target]} acceptPaste={pasteTarget === target} settings={settings}
         locked={locked || (busyUpload !== null && busyUpload !== target)}
@@ -136,7 +158,7 @@ export function TryOn({ shoes, access, initialJobId, settings }: {
   }
 
   async function generate() {
-    if (!photos.person || !canGenerate || submittingRef.current || access !== 'member') return;
+    if (!photos.person || !canGenerate || submittingRef.current || !member || !settings.enabled) return;
     submittingRef.current = true;
     setSubmitting(true);
     setError('');
@@ -157,6 +179,7 @@ export function TryOn({ shoes, access, initialJobId, settings }: {
       form.set('photo', person, 'photo');
       form.set('shoeIds', selectedShoes.join(','));
       if (shoe) form.set('shoePhoto', shoe, 'shoe');
+      if (priorities.length) form.set('priorities', priorities.join(','));
       const response = await fetch(endpoint, { method: 'POST', body: form });
       const data: { id?: string; error?: string } = await response.json().catch(() => response.status === 413 ? { error: 'photo_too_large' } : {});
       if ((response.ok || response.status === 409) && data.id && jobIdPattern.test(data.id)) {
@@ -223,13 +246,36 @@ export function TryOn({ shoes, access, initialJobId, settings }: {
           {renderUpload('shoe', 'Ảnh guốc')}
         </div>
         {!hasSelection && <p className="panel-note">Chọn ít nhất một mẫu hoặc thêm ảnh guốc của bạn.</p>}
-        {access === 'member' && (
+        {settings.enabled && (
+          <details className="try-on-advanced">
+            <summary>
+              Tùy chọn nâng cao{priorities.length > 0 && <span> · {priorities.length} đã chọn</span>}
+              <ChevronDown size={17} aria-hidden="true" />
+            </summary>
+            <fieldset>
+              <legend className="panel-note">Dặn AI ưu tiên khi tạo ảnh cho tất cả mẫu đã chọn.</legend>
+              {tryOnPriorities.map(({ id, label }) => (
+                <label key={id}>
+                  <input type="checkbox" checked={priorities.includes(id)} disabled={locked} onChange={event => {
+                    const checked = event.currentTarget.checked;
+                    requestId.current = null;
+                    setPriorities(current => checked ? [...current, id] : current.filter(priority => priority !== id));
+                    setError('');
+                  }} />
+                  {label}
+                </label>
+              ))}
+            </fieldset>
+          </details>
+        )}
+        {settings.enabled && member && (
           <button type="button" className="button try-on-submit" disabled={!canGenerate} onClick={generate}>
             <Sparkles size={20} aria-hidden="true" /> {submitting ? 'Đang gửi ảnh…' : 'Tạo ảnh'}
           </button>
         )}
-        {access === 'guest' && <Link className="button try-on-login" href="/dang-nhap">Đăng nhập để tạo ảnh</Link>}
-        {access === 'disabled' && <p className="panel-note">Tính năng tạo ảnh đang tạm đóng.</p>}
+        {settings.enabled && !member && <Link className="button try-on-login" href="/dang-nhap">Đăng nhập để tạo ảnh</Link>}
+        {loadedSettings && !settings.enabled && <p className="panel-note">Tính năng tạo ảnh đang tạm đóng.</p>}
+        {!loadedSettings && <p className="panel-note" role="status">Đang tải cấu hình thử guốc…</p>}
         {error && <p className="feedback" role="alert">{error}</p>}
       </section>
 

@@ -13,7 +13,7 @@ const publicNotices: Notice[] = [
   {
     id: 'phoi-gu-nam-mau-guoc',
     title: '5 mẫu guốc đã có trong Phối gu',
-    description: 'Chọn mẫu guốc rồi xem bản phối ở 5 góc.',
+    description: 'Chọn mẫu guốc rồi mở Thử guốc AI từ bản phối.',
     href: '/phoi-gu',
   },
   {

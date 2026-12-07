@@ -5,7 +5,7 @@ npm ci
 npm run dev
 ```
 
-Mở `http://127.0.0.1:3000`. Trang Phối gu có hai vóc dáng và thanh răng để xem bản phối từ năm góc. Dữ liệu ảnh tham chiếu và liên kết nguồn nằm trong `data/wardrobe/inventory.json`.
+Mở `http://127.0.0.1:3000`. Phối gu ghép trang phục chính diện bằng bộ ảnh The Gu. Ảnh dùng trên web nằm trong `data/wardrobe/studio`, mặt nạ tách nền nằm trong `public/wardrobe/studio-masks`.
 
 ## Đăng nhập Google
 
@@ -18,14 +18,14 @@ Xem [cấu hình Google OAuth cho Supabase](https://supabase.com/docs/guides/aut
 
 ## Thử guốc AI trên Mac
 
-1. Dùng Node.js 22.18 trở lên và Antigravity CLI `agy` 1.4.7. Đăng nhập trước trong CLI bằng tài khoản có quyền tạo ảnh.
+1. Dùng Node.js 22.18 trở lên và Codex CLI. Đăng nhập trước trong CLI bằng tài khoản có quyền tạo ảnh và đặt `TRY_ON_CODEX_HOME` thành đường dẫn tuyệt đối tới hồ sơ Codex đã đăng nhập, ví dụ `/Users/tên-tài-khoản/.codex`.
 2. Cấu hình đăng nhập Google như trên và dùng `openssl rand -hex 32` để tạo giá trị cho `TRY_ON_WORKER_TOKEN` trong `.env.local`. Chỉ tiến trình web và worker cần token này.
 3. Chạy `npm run try-on:worker` ở cửa sổ riêng và khởi động web trên cùng máy. Bật `TRY_ON_ENABLED=true` cho môi trường kiểm thử, khởi động lại web và thử đủ năm mẫu bằng ảnh mẫu. Chỉ bật cờ cho môi trường phục vụ thành viên sau khi kiểm tra đúng mẫu guốc và độ giống ảnh nguồn.
 4. Mở `/thu-guoc` khi đã đăng nhập. Worker chỉ lắng nghe ở `127.0.0.1`. Nếu dùng điện thoại để thử camera, truy cập web qua HTTPS và cập nhật `APP_URL` cùng URL callback OAuth cho origin đó.
 
 Để thử ngay trên Mac khi chưa cấu hình Google, đặt `TRY_ON_ENABLED=true` và `TRY_ON_LOCAL_MODE=true` trong `.env.local`. Chạy `npm run dev` và worker rồi mở `http://127.0.0.1:3000/thu-guoc`. Chế độ này chỉ áp dụng cho web chạy ở chế độ phát triển và được truy cập trực tiếp từ máy đang chạy web.
 
-Google Antigravity gọi song song một subagent `image-generator` cho mỗi mẫu được chọn, kể cả ảnh guốc người dùng tải lên. `TRY_ON_AGY_BIN` chọn đường dẫn tới CLI. `TRY_ON_AGY_HOME` chọn thư mục home đã đăng nhập cho tiến trình CLI. Khi phục vụ thành viên, dùng một tài khoản hệ điều hành riêng cho worker và chạy Antigravity từ hồ sơ của tài khoản đó. Để dùng cấu hình Codex cũ, đặt `TRY_ON_PROVIDER=codex` và `TRY_ON_CODEX_HOME` thành đường dẫn tới hồ sơ Codex đã đăng nhập.
+Codex xử lý song song các mẫu được chọn, kể cả ảnh guốc người dùng tải lên. `TRY_ON_CODEX_BIN` chọn đường dẫn tới CLI. Khi phục vụ thành viên, dùng một tài khoản hệ điều hành riêng cho worker và chạy Codex từ hồ sơ của tài khoản đó. Có thể chọn Google Antigravity bằng `TRY_ON_PROVIDER=antigravity` và cấu hình `TRY_ON_AGY_BIN`, `TRY_ON_AGY_HOME` nếu cần.
 
 Worker lưu SQLite và ảnh riêng tư ở `~/.the-gu/try-on` theo mặc định. Ảnh đầu vào được xóa sau lượt thử. Kết quả riêng tư hết hạn sau 1 giờ kể từ lúc hoàn tất. Khi cùng tài khoản gửi lại cùng ảnh và lựa chọn mẫu, worker trả các ảnh đã sẵn sàng trong cache và giữ nguyên hạn xem. Lượt dùng cache không tính thêm hạn mức. Ảnh kết quả đăng lên Khám phá được lưu riêng trong SQLite và vẫn hiển thị sau khi lượt thử hết hạn. `TRY_ON_DATA_DIR` đổi nơi lưu. Hai biến hạn mức trong `.env.example` tính theo ngày Việt Nam. Khi đóng worker, lượt đang xử lý kết thúc với các ảnh đã hoàn thành và lượt đang chờ tiếp tục khi khởi động lại.
 
@@ -33,7 +33,7 @@ Khám phá dùng cùng worker và SQLite để lưu bình luận, trả lời, l
 
 ### Dùng Thử guốc AI trên Vercel
 
-Chạy worker trên máy có Antigravity CLI đã đăng nhập và ổ đĩa bền vững. Để worker tiếp tục lắng nghe ở `127.0.0.1`, dùng reverse proxy hoặc tunnel có HTTPS trên máy đó. Trên Vercel, đặt `TRY_ON_WORKER_URL` là origin HTTPS của worker, `TRY_ON_WORKER_TOKEN` giống worker, `TRY_ON_ENABLED=true` và `APP_URL` là origin HTTPS của web. Cấu hình Google theo mục trên rồi redeploy. Vercel gửi token từ server khi gọi worker.
+Chạy worker trên máy có Codex CLI đã đăng nhập và ổ đĩa bền vững. Để worker tiếp tục lắng nghe ở `127.0.0.1`, dùng reverse proxy hoặc tunnel có HTTPS trên máy đó. Trên Vercel, đặt `TRY_ON_WORKER_URL` là origin HTTPS của worker, `TRY_ON_WORKER_TOKEN` giống worker, `TRY_ON_ENABLED=true` và `APP_URL` là origin HTTPS của web. Cấu hình Google theo mục trên rồi redeploy. Vercel gửi token từ server khi gọi worker.
 
 Vercel Functions giới hạn request mặc định ở 4,5 MB, tính cả ảnh người và ảnh guốc nếu gửi chung. [Giới hạn tải lên của Vercel](https://vercel.com/docs/functions/limitations#request-body-size)
 

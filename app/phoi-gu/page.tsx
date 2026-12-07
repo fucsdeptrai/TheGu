@@ -8,7 +8,7 @@ export default function StudioPage() {
     <div className="wrap subpage studio-page">
       <header className="page-heading">
         <h1>Phối gu</h1>
-        <p>Chọn khung cảnh và vóc dáng. Kéo thanh răng để đổi góc nhìn.</p>
+        <p>Chọn vóc dáng, khung cảnh và trang phục để xem bản phối chính diện.</p>
       </header>
       <Studio />
     </div>

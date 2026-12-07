@@ -1,8 +1,14 @@
-import { bytesPerMiB, jobIdPattern, tryOnRequestLimit } from '../../thu-guoc/contracts';
+import { bytesPerMiB, jobIdPattern, parseTryOnPriorities, tryOnRequestLimit } from '../../thu-guoc/contracts';
 import { getTryOnSettings, tryOnError, tryOnOwner, tryOnSameOrigin, tryOnWorker } from '../../thu-guoc/server';
 import { getWorkerConnection } from '../../thu-guoc/worker-connection';
 
 export const runtime = 'nodejs';
+
+export async function GET() {
+  const settings = await getTryOnSettings();
+  if (!settings) return tryOnError('unavailable', 503);
+  return Response.json(settings, { headers: { 'Cache-Control': 'private, no-store' } });
+}
 
 export async function POST(request: Request) {
   const owner = await tryOnOwner();
@@ -59,12 +65,15 @@ export async function POST(request: Request) {
   }
   if (photo.size > photoLimit || (shoePhoto && shoePhoto.size > photoLimit)) return tryOnError('photo_too_large', 413);
   if (shoeIds !== null && typeof shoeIds !== 'string') return tryOnError('invalid_selection', 400);
+  const priorities = parseTryOnPriorities(form.get('priorities'));
+  if (!priorities) return tryOnError('invalid_priorities', 400);
 
   const upload = new FormData();
   upload.set('requestId', requestId);
   upload.set('photo', photo, 'photo');
   if (shoeIds !== null) upload.set('shoeIds', shoeIds);
   if (shoePhoto) upload.set('shoePhoto', shoePhoto, 'shoe');
+  if (priorities.length) upload.set('priorities', priorities.join(','));
 
   return tryOnWorker(owner.id, '/jobs', { method: 'POST', body: upload }, connection);
 }

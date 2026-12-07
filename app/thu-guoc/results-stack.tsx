@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import type { TryOnShoeId } from './contracts';
 
@@ -27,6 +28,10 @@ export default function ResultsStack({ results }: { results: Result[] }) {
   const imageUrl = attempts ? `${result.url}?local=1` : result.url;
   const publishState = publishing[result.id];
 
+  function movePhoto(offset: -1 | 1) {
+    setSelected(results[(index + offset + results.length) % results.length].id);
+  }
+
   async function publish(card: Result) {
     setPublishing(current => ({ ...current, [card.id]: 'pending' }));
     try {
@@ -51,10 +56,17 @@ export default function ResultsStack({ results }: { results: Result[] }) {
     <div className="try-on-deck">
       <div className="try-on-deck-cards" data-stacked={more || undefined}>
         {more ? (
-          <button type="button" className="try-on-deck-face" aria-label="Lật sang ảnh tiếp theo"
-            onClick={() => setSelected(results[(index + 1) % results.length].id)}>
-            {preview}
-          </button>
+          <>
+            <button type="button" className="try-on-deck-arrow" data-direction="previous" aria-label="Ảnh trước" onClick={() => movePhoto(-1)}>
+              <ChevronLeft size={24} aria-hidden="true" />
+            </button>
+            <button type="button" className="try-on-deck-face" aria-label="Lật sang ảnh tiếp theo" onClick={() => movePhoto(1)}>
+              {preview}
+            </button>
+            <button type="button" className="try-on-deck-arrow" data-direction="next" aria-label="Ảnh tiếp theo" onClick={() => movePhoto(1)}>
+              <ChevronRight size={24} aria-hidden="true" />
+            </button>
+          </>
         ) : (
           <a className="try-on-deck-face" href={imageUrl} target="_blank" rel="noreferrer" aria-label="Mở ảnh lớn">{preview}</a>
         )}

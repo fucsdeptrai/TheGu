@@ -7,14 +7,15 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { shoes, shoeImage } from '../app/catalog.ts';
-import { bytesPerMiB, customShoeId, defaultTryOnSettings, jobIdPattern, tryOnRequestLimit, validTryOnSettings } from '../app/thu-guoc/contracts.ts';
+import { bytesPerMiB, customShoeId, defaultTryOnSettings, jobIdPattern, parseTryOnPriorities, tryOnRequestLimit, validTryOnSettings } from '../app/thu-guoc/contracts.ts';
 import { discardAntigravityConversation, renderAntigravityBatch } from './try-on-antigravity.mjs';
 import { CodexImageError, discardCodexImages, renderShoe } from './try-on-codex.mjs';
 import { createTryOnR2 } from './try-on-r2.mjs';
+import { tryOnPromptVersion } from './try-on-prompt.mjs';
 import { openCommunityStore, readAction, requestAuthor } from './community-store.mjs';
 
 const token = process.env.TRY_ON_WORKER_TOKEN;
-const provider = process.env.TRY_ON_PROVIDER || 'antigravity';
+const provider = process.env.TRY_ON_PROVIDER || 'codex';
 const codexHome = process.env.TRY_ON_CODEX_HOME;
 if (!token || token.length < 32) throw new Error('Set TRY_ON_WORKER_TOKEN to at least 32 characters.');
 if (provider !== 'codex' && provider !== 'antigravity') throw new Error('Invalid TRY_ON_PROVIDER.');
@@ -59,6 +60,7 @@ db.exec(`
     status TEXT NOT NULL,
     expires_at INTEGER,
     photo_key TEXT,
+    priorities TEXT,
     UNIQUE (owner, request_id)
   );
   CREATE INDEX IF NOT EXISTS jobs_by_day ON jobs (day, owner);
@@ -91,6 +93,9 @@ db.exec(`
 if (!db.prepare('PRAGMA table_info(jobs)').all().some(column => column.name === 'photo_key')) {
   db.exec('ALTER TABLE jobs ADD COLUMN photo_key TEXT');
 }
+if (!db.prepare('PRAGMA table_info(jobs)').all().some(column => column.name === 'priorities')) {
+  db.exec('ALTER TABLE jobs ADD COLUMN priorities TEXT');
+}
 if (!db.prepare('PRAGMA table_info(slots)').all().some(column => column.name === 'r2_status')) {
   db.exec('ALTER TABLE slots ADD COLUMN r2_status TEXT');
 }
@@ -121,9 +126,9 @@ const slotsByJob = db.prepare(`
 const activeByOwner = db.prepare("SELECT id FROM jobs WHERE owner = ? AND status IN ('queued', 'running')");
 const memberUsage = db.prepare('SELECT count(*) AS total FROM jobs WHERE day = ? AND owner = ?');
 const allUsage = db.prepare('SELECT count(*) AS total FROM jobs WHERE day = ?');
-const insertJob = db.prepare("INSERT INTO jobs (id, owner, request_id, day, created_at, photo_key, status) VALUES (?, ?, ?, ?, ?, ?, 'queued')");
+const insertJob = db.prepare("INSERT INTO jobs (id, owner, request_id, day, created_at, photo_key, priorities, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'queued')");
 const insertSlot = db.prepare("INSERT INTO slots (job_id, shoe_id, status) VALUES (?, ?, 'pending')");
-const nextJob = db.prepare("SELECT id, created_at AS createdAt FROM jobs WHERE status = 'queued' ORDER BY created_at, id LIMIT 1");
+const nextJob = db.prepare("SELECT id, created_at AS createdAt, priorities FROM jobs WHERE status = 'queued' ORDER BY created_at, id LIMIT 1");
 const setSlot = db.prepare('UPDATE slots SET status = ? WHERE job_id = ? AND shoe_id = ?');
 const readySlot = db.prepare("UPDATE slots SET status = 'ready', r2_status = ? WHERE job_id = ? AND shoe_id = ?");
 const storedSlot = db.prepare("UPDATE slots SET r2_status = 'stored' WHERE job_id = ? AND shoe_id = ?");
@@ -196,7 +201,7 @@ async function finishJob(id) {
   }
   const removed = await Promise.allSettled(files);
   if (removed.some(result => result.status === 'rejected')) console.error('Thử guốc: job cleanup will be retried.');
-  db.prepare("UPDATE jobs SET status = 'done', expires_at = ? WHERE id = ?").run(Date.now() + retention, id);
+  db.prepare("UPDATE jobs SET status = 'done', expires_at = ?, priorities = NULL WHERE id = ?").run(Date.now() + retention, id);
 }
 
 function publishResult(id, shoeId, image) {
@@ -217,6 +222,7 @@ async function runQueue() {
     if (!job) return;
 
     const { id } = job;
+    const priorities = parseTryOnPriorities(job.priorities) ?? [];
     const dir = join(jobsDir, id);
     const selectedShoes = slotsByJob.all(id).map(({ shoeId }) => shoeId === customShoeId
       ? { id: shoeId, name: 'uploaded footwear', reference: join(dir, customReferenceFile) }
@@ -246,6 +252,7 @@ async function runQueue() {
           agyHome,
           dir,
           shoes: selectedShoes,
+          priorities,
           signal: AbortSignal.any([stopSignal.signal, AbortSignal.timeout(renderTimeout)]),
           saveConversation: conversationId => saveAgyConversation.run(id, conversationId),
           onRunning: shoeId => setSlot.run('running', id, shoeId),
@@ -270,6 +277,7 @@ async function runQueue() {
           codexHome,
           dir,
           shoe,
+          priorities,
           signal,
           saveThread: threadId => setThread.run(threadId, id, shoe.id),
         };
@@ -399,6 +407,9 @@ async function submit(request, response, owner) {
     return sendJson(response, 400, { error: 'invalid_selection' });
   }
   if (custom) shoeIds.push(customShoeId);
+  const priorities = parseTryOnPriorities(form.get('priorities'));
+  if (!priorities) return sendJson(response, 400, { error: 'invalid_priorities' });
+  const priorityKey = priorities.join(',');
 
   const previous = replayRequest(owner, requestId, Date.now());
   if (previous) return sendJson(response, previous.status, previous.body);
@@ -410,7 +421,9 @@ async function submit(request, response, owner) {
   if (!photo) return sendJson(response, 400, { error: 'invalid_photo' });
   if (custom && !reference) return sendJson(response, 400, { error: 'invalid_shoe_photo' });
 
-  const photoHash = createHmac('sha256', token).update(`${owner}\0${provider}\0`).update(photo);
+  const photoHash = createHmac('sha256', token).update(`${owner}\0${provider}\0${tryOnPromptVersion}\0`);
+  if (priorityKey) photoHash.update(`priorities\0${priorityKey}\0`);
+  photoHash.update(photo);
   if (reference) photoHash.update('\0custom\0').update(reference);
   const photoKey = photoHash.digest('hex');
   const known = checkNewJob(owner, requestId, Date.now(), photoKey, shoeIds);
@@ -432,7 +445,7 @@ async function submit(request, response, owner) {
         db.exec('ROLLBACK');
         return sendJson(response, conflict.status, conflict.body);
       }
-      insertJob.run(id, owner, requestId, quotaDay(now), now, photoKey);
+      insertJob.run(id, owner, requestId, quotaDay(now), now, photoKey, priorityKey || null);
       for (const shoeId of shoeIds) insertSlot.run(id, shoeId);
       db.exec('COMMIT');
       committed = true;

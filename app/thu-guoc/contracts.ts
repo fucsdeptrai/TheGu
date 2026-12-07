@@ -28,6 +28,22 @@ export const customShoeId = 'custom';
 export type TryOnShoeId = ShoeId | typeof customShoeId;
 export const customShoeName = 'Guốc của bạn';
 
+export const tryOnPriorities = [
+  { id: 'details', label: 'Giữ rõ chi tiết quai và đế guốc' },
+  { id: 'fit', label: 'Chỉnh guốc ôm chân theo dáng đứng' },
+  { id: 'shadows', label: 'Làm bóng dưới đế tự nhiên' },
+] as const;
+
+export type TryOnPriority = (typeof tryOnPriorities)[number]['id'];
+
+export function parseTryOnPriorities(value: unknown): TryOnPriority[] | null {
+  if (value === null || value === '') return [];
+  if (typeof value !== 'string') return null;
+  const requested = value.split(',');
+  const priorities = tryOnPriorities.map(({ id }) => id).filter(id => requested.includes(id));
+  return requested.length === priorities.length ? priorities : null;
+}
+
 export type PublishedTryOnPost = {
   id: string;
   shoeId: TryOnShoeId;

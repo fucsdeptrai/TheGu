@@ -1,121 +1,108 @@
 import type { StaticImageData } from 'next/image';
-import type { ShoeId } from '../catalog';
-import hospital from '../../data/wardrobe/inventory/benh-vien.webp';
-import office from '../../data/wardrobe/inventory/cong-so.webp';
-import fullBody from '../../data/wardrobe/inventory/dang-day-dan-0.webp';
-import slenderBody from '../../data/wardrobe/inventory/dang-manh-0.webp';
-import petiteBody from '../../data/wardrobe/inventory/dang-thap-0.webp';
-import slimBody from '../../data/wardrobe/inventory/dang-thon-0.webp';
-import school from '../../data/wardrobe/inventory/truong-hoc.webp';
-import slimShirt from '../../data/wardrobe/inventory/layers/dang-thon/ao-so-mi-0.webp';
-import slimAoDai from '../../data/wardrobe/inventory/layers/dang-thon/ao-dai-0.webp';
-import slimShortSkirt from '../../data/wardrobe/inventory/layers/dang-thon/vay-ngan-0.webp';
-import slimLongSkirt from '../../data/wardrobe/inventory/layers/dang-thon/vay-dai-0.webp';
-import fullShirt from '../../data/wardrobe/inventory/layers/dang-day-dan/ao-so-mi-0.webp';
-import fullAoDai from '../../data/wardrobe/inventory/layers/dang-day-dan/ao-dai-0.webp';
-import fullShortSkirt from '../../data/wardrobe/inventory/layers/dang-day-dan/vay-ngan-0.webp';
-import fullLongSkirt from '../../data/wardrobe/inventory/layers/dang-day-dan/vay-dai-0.webp';
-import slenderShirt from '../../data/wardrobe/inventory/layers/dang-manh/ao-so-mi-0.webp';
-import slenderAoDai from '../../data/wardrobe/inventory/layers/dang-manh/ao-dai-0.webp';
-import slenderShortSkirt from '../../data/wardrobe/inventory/layers/dang-manh/vay-ngan-0.webp';
-import slenderLongSkirt from '../../data/wardrobe/inventory/layers/dang-manh/vay-dai-0.webp';
-import petiteShirt from '../../data/wardrobe/inventory/layers/dang-thap/ao-so-mi-0.webp';
-import petiteAoDai from '../../data/wardrobe/inventory/layers/dang-thap/ao-dai-0.webp';
-import petiteShortSkirt from '../../data/wardrobe/inventory/layers/dang-thap/vay-ngan-0.webp';
-import petiteLongSkirt from '../../data/wardrobe/inventory/layers/dang-thap/vay-dai-0.webp';
-import { symmetricSideLayers } from './side-layers';
+import shape1 from '../../data/wardrobe/studio/shape-1.jpg';
+import shape2 from '../../data/wardrobe/studio/shape-2.jpg';
+import shape3 from '../../data/wardrobe/studio/shape-3.jpg';
+import shape4 from '../../data/wardrobe/studio/shape-4.jpg';
+import office from '../../data/wardrobe/studio/office.jpg';
+import classroom from '../../data/wardrobe/studio/classroom.jpg';
+import park from '../../data/wardrobe/studio/park.jpg';
+import room from '../../data/wardrobe/studio/room.jpg';
+import brickStreet from '../../data/wardrobe/studio/corner-of-the-street.jpg';
+import sunnyStreet from '../../data/wardrobe/studio/street-corner.webp';
+import shirt1 from '../../data/wardrobe/studio/shirt-1.jpg';
+import shirt2 from '../../data/wardrobe/studio/shirt-2.jpg';
+import shirt3 from '../../data/wardrobe/studio/shirt-3.jpg';
+import shirt4 from '../../data/wardrobe/studio/shirt-4.jpg';
+import shirt5 from '../../data/wardrobe/studio/shirt-5.jpg';
+import shirt6 from '../../data/wardrobe/studio/shirt-6.jpg';
+import shirt7 from '../../data/wardrobe/studio/shirt-7.jpg';
+import shirt8 from '../../data/wardrobe/studio/shirt-8.jpg';
+import shirt9 from '../../data/wardrobe/studio/shirt-9.jpg';
+import shirt10 from '../../data/wardrobe/studio/shirt-10.jpg';
+import pants1 from '../../data/wardrobe/studio/pants-1.jpg';
+import pants2 from '../../data/wardrobe/studio/pants-2.jpg';
+import pants3 from '../../data/wardrobe/studio/pants-3.jpg';
+import pants4 from '../../data/wardrobe/studio/pants-4.jpg';
+import pants5 from '../../data/wardrobe/studio/pants-5.jpg';
+import pants6 from '../../data/wardrobe/studio/pants-6.jpg';
+import pants7 from '../../data/wardrobe/studio/pants-7.jpg';
+import pants8 from '../../data/wardrobe/studio/pants-8.jpg';
+import pants9 from '../../data/wardrobe/studio/pants-9.jpg';
+import pants10 from '../../data/wardrobe/studio/pants-10.jpg';
+import skirt1 from '../../data/wardrobe/studio/skirt-1.jpg';
+import skirt2 from '../../data/wardrobe/studio/skirt-2.jpg';
+import skirt3 from '../../data/wardrobe/studio/skirt-3.jpg';
+import skirt4 from '../../data/wardrobe/studio/skirt-4.jpg';
+import skirt5 from '../../data/wardrobe/studio/skirt-5.jpg';
+import skirt6 from '../../data/wardrobe/studio/skirt-6.jpg';
+import skirt7 from '../../data/wardrobe/studio/skirt-7.jpg';
+import skirt8 from '../../data/wardrobe/studio/skirt-8.jpg';
+import accessory1 from '../../data/wardrobe/studio/acessories-1.jpg';
+import accessory2 from '../../data/wardrobe/studio/acessories-2.jpg';
+import accessory3 from '../../data/wardrobe/studio/acessories-3.jpg';
+import accessory4 from '../../data/wardrobe/studio/acessories-4.jpg';
+import accessory5 from '../../data/wardrobe/studio/acessories-5.jpg';
+
+export type WardrobePhoto = { id: string; name: string; image: StaticImageData };
 
 export const bodies = [
-  { id: 'dang-thon', name: 'Dáng thon' },
-  { id: 'dang-manh', name: 'Dáng mảnh' },
-  { id: 'dang-thap', name: 'Dáng thấp' },
-  { id: 'dang-day-dan', name: 'Dáng đầy đặn' },
-] as const;
+  { id: 'shape-1', name: 'Dáng 1', image: shape1 },
+  { id: 'shape-2', name: 'Dáng 2', image: shape2 },
+  { id: 'shape-3', name: 'Dáng 3', image: shape3 },
+  { id: 'shape-4', name: 'Dáng 4', image: shape4 },
+] as const satisfies readonly WardrobePhoto[];
 
-export type Body = (typeof bodies)[number]['id'];
+export type Body = (typeof bodies)[number];
 
-export const scenes = [
-  { id: 'cong-so', name: 'Công sở', image: office },
-  { id: 'truong-hoc', name: 'Trường học', image: school },
-  { id: 'benh-vien', name: 'Bệnh viện', image: hospital },
-] as const;
-
-export type Scene = (typeof scenes)[number];
-
-export const categories = [
-  { id: 'top', name: 'Áo' },
-  { id: 'bottom', name: 'Quần và váy' },
-  { id: 'accessory', name: 'Phụ kiện' },
-  { id: 'shoe', name: 'Guốc mộc' },
-] as const;
-
-export type Category = (typeof categories)[number]['id'];
+export const scenes: WardrobePhoto[] = [
+  { id: 'office', name: 'Công sở', image: office },
+  { id: 'classroom', name: 'Lớp học', image: classroom },
+  { id: 'park', name: 'Công viên', image: park },
+  { id: 'room', name: 'Phòng khách', image: room },
+  { id: 'brick-street', name: 'Phố gạch đỏ', image: brickStreet },
+  { id: 'sunny-street', name: 'Góc phố nắng', image: sunnyStreet },
+];
 
 export const pieces = {
   top: [
-    { id: 'ao-so-mi', name: 'Áo sơ mi kem' },
-    { id: 'ao-dai', name: 'Áo dài đỏ đất' },
-    { id: 'ao-linen', name: 'Áo linen kem' },
-    { id: 'ao-denim', name: 'Áo khoác denim' },
-    { id: 'ao-nau', name: 'Áo hai dây nâu' },
+    { id: 'shirt-1', name: 'Áo vàng viền ren', image: shirt1 },
+    { id: 'shirt-2', name: 'Áo trắng cổ tròn', image: shirt2 },
+    { id: 'shirt-3', name: 'Áo trễ vai hồng', image: shirt3 },
+    { id: 'shirt-4', name: 'Áo ô liu chiết eo', image: shirt4 },
+    { id: 'shirt-5', name: 'Áo cổ ve nâu', image: shirt5 },
+    { id: 'shirt-6', name: 'Áo kem tay loe', image: shirt6 },
+    { id: 'shirt-7', name: 'Áo xanh phối corset', image: shirt7 },
+    { id: 'shirt-8', name: 'Áo sát nách đỏ rượu', image: shirt8 },
+    { id: 'shirt-9', name: 'Áo đen tay loe', image: shirt9 },
+    { id: 'shirt-10', name: 'Áo lệch vai xanh navy', image: shirt10 },
   ],
-  bottom: [
-    { id: 'vay-ngan', name: 'Chân váy ngắn' },
-    { id: 'vay-dai', name: 'Chân váy dài' },
-    { id: 'quan-den', name: 'Quần suông đen' },
-    { id: 'vay-lua', name: 'Váy xếp ly' },
-    { id: 'quan-cham', name: 'Quần ống rộng chàm' },
+  pants: [
+    { id: 'pants-1', name: 'Jeans đen ống rộng', image: pants1 },
+    { id: 'pants-2', name: 'Quần đen ống loe', image: pants2 },
+    { id: 'pants-3', name: 'Quần kem xếp ly', image: pants3 },
+    { id: 'pants-4', name: 'Quần nâu vạt chéo', image: pants4 },
+    { id: 'pants-5', name: 'Quần trắng lưng thun', image: pants5 },
+    { id: 'pants-6', name: 'Quần trắng ống loe', image: pants6 },
+    { id: 'pants-7', name: 'Jeans xanh ống loe', image: pants7 },
+    { id: 'pants-8', name: 'Quần tây nâu ống rộng', image: pants8 },
+    { id: 'pants-9', name: 'Quần short đen', image: pants9 },
+    { id: 'pants-10', name: 'Quần lửng denim', image: pants10 },
+  ],
+  skirt: [
+    { id: 'skirt-1', name: 'Váy kem kèm thắt lưng', image: skirt1 },
+    { id: 'skirt-2', name: 'Váy ngắn denim', image: skirt2 },
+    { id: 'skirt-3', name: 'Váy nâu xếp ly', image: skirt3 },
+    { id: 'skirt-4', name: 'Váy xám viền ren', image: skirt4 },
+    { id: 'skirt-5', name: 'Váy đen xếp ly', image: skirt5 },
+    { id: 'skirt-6', name: 'Váy kem thắt nơ', image: skirt6 },
+    { id: 'skirt-7', name: 'Váy dài dáng rủ', image: skirt7 },
+    { id: 'skirt-8', name: 'Váy dài xếp ly', image: skirt8 },
   ],
   accessory: [
-    { id: 'tui-da', name: 'Túi da nâu' },
-    { id: 'khuyen-vang', name: 'Khuyên vàng', thumbnailAngle: -90 },
-    { id: 'kep-toc', name: 'Kẹp tóc ngà', thumbnailAngle: -90 },
+    { id: 'accessory-1', name: 'Kính đen', image: accessory1 },
+    { id: 'accessory-2', name: 'Túi đeo vai nâu', image: accessory2 },
+    { id: 'accessory-3', name: 'Túi đeo vai kem', image: accessory3 },
+    { id: 'accessory-4', name: 'Khuyên tai vàng', image: accessory4 },
+    { id: 'accessory-5', name: 'Đồng hồ mặt tròn', image: accessory5 },
   ],
-} as const;
-
-const layerImages: Record<Body, Partial<Record<string, Partial<Record<number, StaticImageData>>>>> = {
-  'dang-thon': {
-    body: { 0: slimBody },
-    'ao-so-mi': { 0: slimShirt },
-    'ao-dai': { 0: slimAoDai },
-    'vay-ngan': { 0: slimShortSkirt },
-    'vay-dai': { 0: slimLongSkirt },
-  },
-  'dang-day-dan': {
-    body: { 0: fullBody },
-    'ao-so-mi': { 0: fullShirt },
-    'ao-dai': { 0: fullAoDai },
-    'vay-ngan': { 0: fullShortSkirt },
-    'vay-dai': { 0: fullLongSkirt },
-  },
-  'dang-manh': {
-    body: { 0: slenderBody },
-    'ao-so-mi': { 0: slenderShirt },
-    'ao-dai': { 0: slenderAoDai },
-    'vay-ngan': { 0: slenderShortSkirt },
-    'vay-dai': { 0: slenderLongSkirt },
-  },
-  'dang-thap': {
-    body: { 0: petiteBody },
-    'ao-so-mi': { 0: petiteShirt },
-    'ao-dai': { 0: petiteAoDai },
-    'vay-ngan': { 0: petiteShortSkirt },
-    'vay-dai': { 0: petiteLongSkirt },
-  },
-};
-
-export function layerImage(body: Body, item: string, angle = 0) {
-  const exact = layerImages[body][item]?.[angle];
-  if (exact) return { src: exact.src, mirrored: false };
-
-  const side = symmetricSideLayers[body][item]?.[Math.abs(angle)];
-  return side ? { src: side.src, mirrored: angle < 0 } : undefined;
-}
-
-export function fittedShoeLayer(body: Body, shoe: ShoeId, angle: number, wearsAoDai: boolean) {
-  const outfit = wearsAoDai ? '-ao-dai' : '';
-  return {
-    src: `/wardrobe/fitted-shoes/${body}/${shoe}-${Math.abs(angle)}${outfit}.webp`,
-    mirrored: angle < 0,
-  };
-}
+} satisfies Record<string, WardrobePhoto[]>;

@@ -84,7 +84,7 @@ function TabSkeleton({ page }: { page?: (typeof destinations)[number] }) {
     <section className={`wrap subpage ${studio ? 'studio-page' : 'try-on-page'}`} aria-busy="true" aria-label={page?.name ?? 'Đang tải'}>
       {page && <header className="page-heading"><h1>{page.name}</h1></header>}
       <div className={studio ? 'workbench route-skeleton' : 'route-skeleton'} aria-hidden="true">
-        {studio && <div className="angle-preview"><div className="angle-stage" /></div>}
+        {studio && <div className="studio-preview"><div className="studio-stage" /></div>}
         <div className="panel">
           <div className="skeleton-line" />
           <div className="upload-area skeleton-area" />
