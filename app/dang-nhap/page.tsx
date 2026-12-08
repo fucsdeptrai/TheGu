@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Settings2 } from 'lucide-react';
-import { adminEmail, getAdminUser } from '../auth/admin';
+import { getAdminUser, isAdminEmail } from '../auth/admin';
 import { getAuthConfig } from '../auth/config';
 import { outfitReturnKey, outfitReturnUrl } from '../auth/outfit-return';
 import { getAuthUser } from '../auth/server';
@@ -13,7 +13,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const [user, { loi, phoi }] = await Promise.all([getAuthUser(), searchParams]);
   const returnKey = outfitReturnKey(phoi);
   const configured = Boolean(getAuthConfig());
-  const admin = user?.email?.toLowerCase() === adminEmail ? await getAdminUser() : null;
+  const admin = isAdminEmail(user?.email) ? await getAdminUser() : null;
 
   return (
     <div className="wrap subpage account-page">
