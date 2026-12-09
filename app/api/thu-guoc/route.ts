@@ -1,6 +1,6 @@
 import { bytesPerMiB, jobIdPattern, outfitReferenceLimit, outfitReferenceType, parseTryOnPriorities, tryOnRequestLimit } from '../../thu-guoc/contracts';
 import { getTryOnSettings, tryOnError, tryOnOwner, tryOnSameOrigin, tryOnWorker } from '../../thu-guoc/server';
-import { getWorkerConnection } from '../../thu-guoc/worker-connection';
+import { queueHostedTryOn, useHostedTryOn } from '../../thu-guoc/hosted';
 
 export const runtime = 'nodejs';
 
@@ -16,8 +16,7 @@ export async function POST(request: Request) {
 
   if (!tryOnSameOrigin(request)) return tryOnError('forbidden', 403);
 
-  const { connection } = await getWorkerConnection();
-  const settings = await getTryOnSettings(connection);
+  const settings = await getTryOnSettings();
   if (!settings?.enabled) return tryOnError('unavailable', 503);
   const photoLimit = settings.photoLimitMb * bytesPerMiB;
   const requestLimit = tryOnRequestLimit(photoLimit);
@@ -73,6 +72,10 @@ export async function POST(request: Request) {
   const priorities = parseTryOnPriorities(form.get('priorities'));
   if (!priorities) return tryOnError('invalid_priorities', 400);
 
+  if (useHostedTryOn()) {
+    return queueHostedTryOn({ owner: owner.id, requestId, shoeIds, priorities, photo, shoePhoto, outfitPhoto, settings });
+  }
+
   const upload = new FormData();
   upload.set('requestId', requestId);
   upload.set('photo', photo, 'photo');
@@ -81,5 +84,5 @@ export async function POST(request: Request) {
   if (outfitPhoto) upload.set('outfitPhoto', outfitPhoto, 'outfit.jpg');
   if (priorities.length) upload.set('priorities', priorities.join(','));
 
-  return tryOnWorker(owner.id, outfitPhoto ? '/outfit-jobs' : '/jobs', { method: 'POST', body: upload }, connection);
+  return tryOnWorker(owner.id, outfitPhoto ? '/outfit-jobs' : '/jobs', { method: 'POST', body: upload });
 }

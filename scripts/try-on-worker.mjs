@@ -11,6 +11,7 @@ import { bytesPerMiB, customShoeId, defaultTryOnSettings, jobIdPattern, outfitRe
 import { discardAntigravityConversation, renderAntigravityBatch } from './try-on-antigravity.mjs';
 import { CodexImageError, discardCodexImages, renderTryOn } from './try-on-codex.mjs';
 import { createTryOnR2 } from './try-on-r2.mjs';
+import { runTryOnRelay } from './try-on-relay.mjs';
 import { tryOnPromptVersion } from './try-on-prompt.mjs';
 
 const token = process.env.TRY_ON_WORKER_TOKEN;
@@ -567,11 +568,15 @@ wakeQueue();
 wakeCleanup();
 const cleanup = setInterval(wakeCleanup, 60_000);
 console.log(`Thử guốc: worker listening on 127.0.0.1:${port}.`);
+const relay = process.env.TRY_ON_APP_URL ? runTryOnRelay({
+  appUrl: process.env.TRY_ON_APP_URL, port, token, signal: stopSignal.signal,
+}).catch(() => console.error('Thử guốc: không khởi động được kết nối hàng đợi.')) : undefined;
 
 function shutDown() {
   stopSignal.abort();
   clearInterval(cleanup);
   server.close(async () => {
+    await relay;
     await work;
     await Promise.allSettled(uploads);
     await cleanupWork;

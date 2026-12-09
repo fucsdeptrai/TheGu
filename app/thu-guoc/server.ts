@@ -3,6 +3,7 @@ import { getAuthConfig } from '../auth/config';
 import { createAuthClient } from '../auth/server';
 import { communityAuthorName } from '../community-contracts';
 import { defaultTryOnSettings, validTryOnSettings, type TryOnSettings } from './contracts';
+import { hostedTryOnSettings, useHostedTryOn } from './hosted';
 import { getWorkerConnection, type WorkerConnection } from './worker-connection';
 
 const cacheHeaders = { 'Cache-Control': 'private, no-store' };
@@ -10,6 +11,7 @@ const localHost = /^(?:localhost|127\.0\.0\.1)(?::\d+)?$/;
 const localOwner = '00000000-0000-4000-8000-000000000001';
 
 export async function getTryOnSettings(connection?: WorkerConnection | null): Promise<TryOnSettings | null> {
+  if (connection === undefined && useHostedTryOn()) return (await hostedTryOnSettings())?.settings ?? null;
   const response = await tryOnWorker(null, '/settings', { signal: AbortSignal.timeout(6_000) }, connection);
   const data = response.ok ? await response.json().catch(() => null) : null;
   if (data?.settings === null) return defaultTryOnSettings(process.env.TRY_ON_ENABLED === 'true');

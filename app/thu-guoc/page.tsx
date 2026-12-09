@@ -6,7 +6,6 @@ import { lookKey, parseLook } from '../phoi-gu/look';
 import { jobIdPattern } from './contracts';
 import { tryOnLocalMode } from './server';
 import { TryOn } from './try-on';
-import { getWorkerConnection } from './worker-connection';
 
 type PageProps = {
   searchParams: Promise<{ mau?: string | string[]; luot?: string | string[]; phoi?: string | string[] }>;
@@ -23,7 +22,7 @@ export default async function TryOnPage({ searchParams }: PageProps) {
   const preferred = shoes.find(shoe => shoe.id === mau);
   const orderedShoes = preferred ? [preferred, ...shoes.filter(shoe => shoe.id !== preferred.id)] : [...shoes];
   const member = Boolean(user || local);
-  const initialJobId = member && typeof luot === 'string' && jobIdPattern.test(luot) && (await getWorkerConnection()).connection ? luot : null;
+  const initialJobId = member && typeof luot === 'string' && jobIdPattern.test(luot) ? luot : null;
   const look = parseLook(phoi);
   const key = look ? lookKey(look) : null;
 

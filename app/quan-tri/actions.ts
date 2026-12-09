@@ -5,6 +5,7 @@ import { getAdminUser } from '../auth/admin';
 import { samplePosts } from '../catalog';
 import { hideExplorePost } from '../community-server';
 import { jobIdPattern, maxPhotoLimitMb, validTryOnSettings } from '../thu-guoc/contracts';
+import { saveHostedTryOnSettings, useHostedTryOn } from '../thu-guoc/hosted';
 import { getTryOnSettings, tryOnWorker } from '../thu-guoc/server';
 import { editableWorkerOrigin, getWorkerConnection, storeWorkerConnection, validWorkerToken } from '../thu-guoc/worker-connection';
 
@@ -45,12 +46,12 @@ export async function saveTryOnSettings(_previous: AdminFeedback, form: FormData
   if (!validTryOnSettings(settings)) {
     return { error: `Nhập giới hạn từ 1 đến ${maxPhotoLimitMb} MB và chọn ít nhất một định dạng.` };
   }
-  const response = await tryOnWorker(user.id, '/admin/settings', {
+  const saved = useHostedTryOn() ? await saveHostedTryOnSettings(settings) : (await tryOnWorker(user.id, '/admin/settings', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', 'X-Try-On-Admin': '1' },
     body: JSON.stringify(settings),
-  });
-  if (!response.ok) return { error: 'Chưa lưu được cấu hình. Hãy kiểm tra kết nối đến worker và thử lại.' };
+  })).ok;
+  if (!saved) return { error: 'Chưa lưu được cấu hình. Hãy thử lại.' };
   revalidatePath('/quan-tri');
   revalidatePath('/thu-guoc');
   return { success: 'Đã lưu cấu hình.' };

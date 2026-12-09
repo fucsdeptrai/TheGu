@@ -62,5 +62,6 @@ export type TryOnJob = {
   kind?: 'shoe' | 'outfit';
   status: 'queued' | 'running' | 'done';
   expiresAt: number | null;
+  error?: string | null;
   slots: { shoeId: TryOnShoeId; status: TryOnSlotStatus; published: boolean; removed?: boolean }[];
 };

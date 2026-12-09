@@ -7,6 +7,7 @@ import { getAdminUser } from '../auth/admin';
 import { samplePosts, shoes } from '../catalog';
 import { getExploreFeed } from '../community-server';
 import { customShoeId } from '../thu-guoc/contracts';
+import { hostedTryOnSettings, useHostedTryOn } from '../thu-guoc/hosted';
 import { getTryOnSettings } from '../thu-guoc/server';
 import { getWorkerConnection } from '../thu-guoc/worker-connection';
 import { DeletePostForm, SettingsForm, WorkerConnectionForm } from './forms';
@@ -18,6 +19,17 @@ export const dynamic = 'force-dynamic';
 const dateFormat = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium' });
 
 async function WorkerSettings() {
+  if (useHostedTryOn()) {
+    const hosted = await hostedTryOnSettings();
+    return (
+      <>
+        <p className={styles.connection} data-connected={Boolean(hosted?.online)} role="status">
+          {hosted?.online ? 'Worker đã kết nối' : 'Worker đang ngoại tuyến'}
+        </p>
+        {hosted ? <SettingsForm settings={hosted.settings} /> : <p className="panel-note">Chưa tải được cấu hình Thử guốc.</p>}
+      </>
+    );
+  }
   const { connection, storage } = await getWorkerConnection();
   const settings = await getTryOnSettings(connection);
   return (

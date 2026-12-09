@@ -221,7 +221,7 @@ export function TryOn({ shoes, look, member, initialJobId }: {
   const remaining = results.filter(({ slot }) => slot.status !== 'ready');
   const readyCount = ready.length;
   const progress = job?.status === 'done'
-    ? `Đã hoàn tất ${readyCount}/${job.slots.length} ảnh.`
+    ? job.error ? submitErrorMessage(settings, job.error) : `Đã hoàn tất ${readyCount}/${job.slots.length} ảnh.`
     : job?.status === 'queued'
       ? 'Lượt thử đang chờ xử lý.'
       : job?.status === 'running'

@@ -35,7 +35,9 @@ Khám phá lưu bài viết, bình luận, lượt thích và thông báo ở Su
 
 ### Dùng Thử guốc AI trên Vercel
 
-Chạy worker trên máy có Codex CLI đã đăng nhập và ổ đĩa bền vững. Để worker tiếp tục lắng nghe ở `127.0.0.1`, dùng reverse proxy hoặc tunnel có HTTPS trên máy đó. Trên Vercel, đặt `TRY_ON_WORKER_URL` là origin HTTPS của worker, `TRY_ON_WORKER_TOKEN` giống worker, `TRY_ON_ENABLED=true` và `APP_URL` là origin HTTPS của web. Cấu hình Google theo mục trên rồi redeploy. Vercel gửi token từ server khi gọi worker.
+Áp dụng [migration hàng đợi Thử guốc](supabase/migrations/20261210000200_hosted_try_on.sql) trước khi triển khai Vercel. Vercel cần `SUPABASE_SECRET_KEY`, `APP_URL` và cấu hình Google. Worker dùng `TRY_ON_APP_URL` là origin HTTPS của web và token đã cấu hình trên web. Chạy `npm run try-on:worker` trên máy có Codex CLI đã đăng nhập. Worker chủ động nhận lượt thử qua HTTPS, không cần tên miền hay tunnel tới máy.
+
+Vercel đọc cấu hình, tiến độ và ảnh kết quả từ Supabase. Lượt mới chờ worker tối đa 30 phút. Worker kiểm tra hạn mức khi nhận lượt và gửi từng kết quả đã tạo. Ảnh đầu vào trên Supabase được xoá khi lượt thử hoàn tất. Ảnh kết quả chỉ mở được cho chủ lượt trước thời hạn và được dọn mỗi phút, kể cả khi worker ngừng chạy.
 
 Vercel Functions giới hạn request mặc định ở 4,5 MB, tính cả ảnh người và ảnh guốc nếu gửi chung. [Giới hạn tải lên của Vercel](https://vercel.com/docs/functions/limitations#request-body-size)
 
@@ -47,7 +49,7 @@ Thêm tài khoản quản trị qua biến môi trường phía máy chủ `ADDI
 
 Cấu hình tạo ảnh lưu trong SQLite của worker. `TRY_ON_ENABLED` đặt trạng thái mặc định trước lần lưu đầu tiên. Trình duyệt giảm dung lượng ảnh lớn trước khi gửi để phù hợp với giới hạn request của Vercel.
 
-Để sửa URL và token ngay trong mục **Sửa kết nối worker**, chạy migration [tạo bảng kết nối](supabase/migrations/20261205000100_try_on_worker_connection.sql) trong Supabase SQL Editor một lần. Thêm `SUPABASE_SECRET_KEY` vào môi trường Production trên Vercel rồi redeploy. Dùng URL HTTPS từ Cloudflare Quick Tunnel, hoặc đặt `TRY_ON_WORKER_HOST` bằng tên miền HTTPS của worker do bạn quản lý. Nhập token giống `TRY_ON_WORKER_TOKEN` trên máy chạy worker. Trang kiểm tra kết nối trước khi lưu vào Supabase và áp dụng ngay sau khi lưu. Khi chưa lưu trên trang Quản trị, web dùng URL và token từ biến môi trường.
+Worker đã kết nối trước đây có thể giữ token trong [bảng kết nối](supabase/migrations/20261205000100_try_on_worker_connection.sql). Khi cấu hình worker mới cho Vercel, đặt `TRY_ON_WORKER_TOKEN` của web và worker giống nhau. Ở chế độ local, web vẫn gọi worker trên `127.0.0.1`.
 
 ### Ảnh Khám phá qua Cloudflare R2
 
