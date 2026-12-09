@@ -8,10 +8,11 @@ import { shoeLink, type Shoe, type ShoeId } from '../catalog';
 import { FrontPreview } from '../phoi-gu/front-preview';
 import { lookKey, type StudioLook } from '../phoi-gu/look';
 import { ShoeThumbnail } from '../shoe-thumbnail';
-import { bytesPerMiB, customShoeId, customShoeName, defaultTryOnSettings, jobIdPattern, photoFormatLabels, tryOnPriorities, validTryOnSettings, type TryOnJob, type TryOnPriority, type TryOnSettings, type TryOnShoeId } from './contracts';
+import { bytesPerMiB, customShoeId, customShoeName, defaultTryOnSettings, jobIdPattern, maxPhotoLimitMb, photoFormatLabels, tryOnPriorities, validTryOnSettings, type TryOnJob, type TryOnPriority, type TryOnSettings, type TryOnShoeId } from './contracts';
 
 const endpoint = '/api/thu-guoc';
 const unavailableSettings = defaultTryOnSettings(false);
+const previewSettings = { ...unavailableSettings, photoLimitMb: maxPhotoLimitMb };
 const uploadThreshold = 1_800_000;
 const ResultsStack = dynamic(() => import('./results-stack'), {
   loading: () => <div className="try-on-deck-placeholder" aria-busy="true" aria-label="Đang tải kết quả" />,
@@ -28,6 +29,11 @@ function updateJobUrl(jobId: string | null) {
 
 function formatNames(formats: string[]) {
   return formats.map(format => photoFormatLabels[format as keyof typeof photoFormatLabels]).join(', ');
+}
+
+function photoError(file: File, settings: TryOnSettings) {
+  if (file.size > settings.photoLimitMb * bytesPerMiB) return 'photo_too_large';
+  if (!file.size || !settings.formats.includes(file.type)) return 'invalid_photo';
 }
 
 function submitErrorMessage(settings: TryOnSettings, error?: string) {
@@ -68,7 +74,8 @@ export function TryOn({ shoes, look, member, initialJobId }: {
   const active = !!jobId && job?.status !== 'done';
   const locked = submitting || active;
   const hasSelection = Boolean(look) || selectedShoes.length > 0 || photos.shoe !== null;
-  const canGenerate = photos.person?.loaded && (!photos.shoe || photos.shoe.loaded) && hasSelection && !locked && !busyUpload;
+  const validPhotos = Object.values(photos).every(photo => !photo || !photoError(photo.file, settings));
+  const canGenerate = photos.person?.loaded && (!photos.shoe || photos.shoe.loaded) && validPhotos && hasSelection && !locked && !busyUpload;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -148,9 +155,8 @@ export function TryOn({ shoes, look, member, initialJobId }: {
   }
 
   function renderUpload(target: PhotoTarget, label: string) {
-    if (!loadedSettings) return <div className="upload-area skeleton-area" aria-hidden="true" />;
     return (
-      <PhotoCapture label={label} preview={photos[target]} acceptPaste={pasteTarget === target} settings={settings}
+      <PhotoCapture label={label} preview={photos[target]} acceptPaste={pasteTarget === target} settings={loadedSettings}
         locked={locked || (busyUpload !== null && busyUpload !== target)}
         onActivate={() => setPasteTarget(target)} onBusy={busy => setBusyUpload(busy ? target : null)}
         onChange={preview => changePhoto(target, preview)}
@@ -344,12 +350,12 @@ export function TryOn({ shoes, look, member, initialJobId }: {
   );
 }
 
-function PhotoCapture({ label, preview, locked, acceptPaste, settings, onActivate, onBusy, onChange, onLoad }: {
+function PhotoCapture({ label, preview, locked, acceptPaste, settings: loadedSettings, onActivate, onBusy, onChange, onLoad }: {
   label: string;
   preview: PhotoPreview | null;
   locked: boolean;
   acceptPaste: boolean;
-  settings: TryOnSettings;
+  settings: TryOnSettings | null;
   onActivate: () => void;
   onBusy: (busy: boolean) => void;
   onChange: (preview: PhotoPreview | null) => void;
@@ -365,6 +371,8 @@ function PhotoCapture({ label, preview, locked, acceptPaste, settings, onActivat
   const [camera, setCamera] = useState<'closed' | 'opening' | 'live'>('closed');
   const [canCapture, setCanCapture] = useState(false);
   const [cameraError, setCameraError] = useState('');
+  const settings = loadedSettings ?? previewSettings;
+  const previewError = preview && photoError(preview.file, settings);
   const url = preview?.url;
 
   useEffect(() => {
@@ -383,8 +391,8 @@ function PhotoCapture({ label, preview, locked, acceptPaste, settings, onActivat
 
   function showFile(file?: File) {
     if (!file) return;
-    if (file.size > settings.photoLimitMb * bytesPerMiB) return setCameraError(submitErrorMessage(settings, 'photo_too_large'));
-    if (!settings.formats.includes(file.type) || !file.size) return setCameraError(submitErrorMessage(settings, 'invalid_photo'));
+    const error = photoError(file, settings);
+    if (error) return setCameraError(submitErrorMessage(settings, error));
     setCameraError('');
     onChange({ file, url: URL.createObjectURL(file), loaded: false });
   }
@@ -529,7 +537,9 @@ function PhotoCapture({ label, preview, locked, acceptPaste, settings, onActivat
             </button>
             {preview && <button type="button" className="text-link" disabled={disabled} onClick={() => { setCameraError(''); onChange(null); }}>Bỏ ảnh</button>}
           </div>
-          {!preview && <p className="panel-note upload-note">{formatNames(settings.formats)}, tối đa {settings.photoLimitMb} MB.</p>}
+          {!preview && <p className="panel-note upload-note">
+            {formatNames(settings.formats)}{loadedSettings && `, tối đa ${settings.photoLimitMb} MB`}.
+          </p>}
         </div>
       ) : (
         <div className="try-on-photo">
@@ -544,7 +554,7 @@ function PhotoCapture({ label, preview, locked, acceptPaste, settings, onActivat
           </div>
         </div>
       )}
-      {cameraError && <p className="feedback" role="alert">{cameraError}</p>}
+      {(cameraError || previewError) && <p className="feedback" role="alert">{cameraError || submitErrorMessage(settings, previewError ?? undefined)}</p>}
     </div>
   );
 }
