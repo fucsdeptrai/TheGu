@@ -7,6 +7,7 @@ import { getExploreFeed } from './community-server';
 import { discoverImageUrls } from './discover-images.mjs';
 import { ExploreHero } from './explore-hero';
 import { explorePhotoCookie } from './explore-photos';
+import { FeedSkeleton } from './feed-skeleton';
 import { workerMayBeConfigured } from './thu-guoc/worker-connection';
 
 // Read the CDN origin and signed-in header with runtime configuration.
@@ -28,7 +29,7 @@ export default async function HomePage() {
       <div className="feed-wrap">
         <ExploreHero photoId={photoId} />
         <div id="ban-phoi">
-          <Suspense fallback={<p className="panel-note" role="status">Đang tải bài viết…</p>}>
+          <Suspense fallback={<FeedSkeleton />}>
             <ExploreFeed key={user?.id ?? 'guest'} feed={feed} signedIn={Boolean(user)} />
           </Suspense>
         </div>

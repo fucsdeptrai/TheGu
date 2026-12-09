@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Compass, Plus } from 'lucide-react';
 import { startTransition, useOptimistic, type ReactNode } from 'react';
+import { FeedSkeleton } from './feed-skeleton';
 
 const destinations = [
   { href: '/', name: 'Khám phá', Icon: Compass },
@@ -67,16 +68,11 @@ export function SiteLoading() {
 
 function TabSkeleton({ page }: { page?: (typeof destinations)[number] }) {
   if (page?.href === '/') return (
-    <section className="feed-page" aria-busy="true">
+    <div className="feed-page">
       <div className="feed-wrap">
-        <div className="feed">
-          <header className="feed-heading"><h2>Bản phối cộng đồng</h2></header>
-          <div className="feed-gallery route-skeleton" aria-hidden="true">
-            {Array.from({ length: 4 }, (_, index) => <div key={index} className="gallery-tile" />)}
-          </div>
-        </div>
+        <FeedSkeleton />
       </div>
-    </section>
+    </div>
   );
 
   const studio = page?.href === '/phoi-gu';
