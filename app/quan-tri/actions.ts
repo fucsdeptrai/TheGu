@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { getAdminUser } from '../auth/admin';
 import { samplePosts } from '../catalog';
+import { hideExplorePost } from '../community-server';
 import { jobIdPattern, maxPhotoLimitMb, validTryOnSettings } from '../thu-guoc/contracts';
 import { getTryOnSettings, tryOnWorker } from '../thu-guoc/server';
 import { editableWorkerOrigin, getWorkerConnection, storeWorkerConnection, validWorkerToken } from '../thu-guoc/worker-connection';
@@ -61,11 +62,7 @@ export async function deleteExplorePost(id: string): Promise<AdminFeedback> {
   if (typeof id !== 'string' || (!jobIdPattern.test(id) && !samplePosts.some(post => post.id === id))) {
     return { error: 'Bài viết không hợp lệ.' };
   }
-  const response = await tryOnWorker(user.id, `/admin/posts/${id}`, {
-    method: 'DELETE',
-    headers: { 'X-Try-On-Admin': '1' },
-  });
-  if (!response.ok) return { error: 'Chưa xoá được bài viết. Hãy tải lại trang và thử lại.' };
+  if (!await hideExplorePost(id)) return { error: 'Chưa xoá được bài viết. Hãy tải lại trang và thử lại.' };
   revalidatePath('/quan-tri');
   revalidatePath('/');
   return { success: 'Đã xoá bài viết.' };

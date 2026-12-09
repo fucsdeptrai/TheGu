@@ -1,23 +1,10 @@
-import { createClient } from '@supabase/supabase-js';
 import { cache } from 'react';
+import { createServiceClient } from '../auth/service';
 
 export type WorkerConnection = { origin: string; token: string };
 export type WorkerStorage = 'ready' | 'unconfigured' | 'unavailable';
 
 const table = 'try_on_worker_connection';
-
-function storageKey() {
-  return process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
-}
-
-function database() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = storageKey();
-  return url && key ? createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    global: { fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }) },
-  }) : null;
-}
 
 export function editableWorkerOrigin(value: string) {
   if (value.length > 300) return null;
@@ -48,14 +35,10 @@ function environmentConnection(): WorkerConnection | null {
     ? { origin: `http://127.0.0.1:${port}`, token } : null;
 }
 
-export function workerMayBeConfigured() {
-  return Boolean((process.env.NEXT_PUBLIC_SUPABASE_URL && storageKey()) || environmentConnection());
-}
-
 export const getWorkerConnection = cache(async (): Promise<{ connection: WorkerConnection | null; storage: WorkerStorage }> => {
   const fallback = environmentConnection();
   try {
-    const db = database();
+    const db = createServiceClient();
     if (!db) return { connection: fallback, storage: 'unconfigured' };
     const { data, error } = await db.from(table).select('origin, token').eq('id', 1)
       .abortSignal(AbortSignal.timeout(5_000)).maybeSingle();
@@ -72,7 +55,7 @@ export const getWorkerConnection = cache(async (): Promise<{ connection: WorkerC
 
 export async function storeWorkerConnection(connection: WorkerConnection) {
   try {
-    const db = database();
+    const db = createServiceClient();
     if (!db) return false;
     const { error } = await db.from(table).upsert({ id: 1, ...connection })
       .abortSignal(AbortSignal.timeout(5_000));

@@ -27,11 +27,11 @@ Xem [cấu hình Google OAuth cho Supabase](https://supabase.com/docs/guides/aut
 
 Codex xử lý song song các mẫu được chọn, kể cả ảnh guốc người dùng tải lên. `TRY_ON_CODEX_BIN` chọn đường dẫn tới CLI. Khi phục vụ thành viên, dùng một tài khoản hệ điều hành riêng cho worker và chạy Codex từ hồ sơ của tài khoản đó. Có thể chọn Google Antigravity bằng `TRY_ON_PROVIDER=antigravity` và cấu hình `TRY_ON_AGY_BIN`, `TRY_ON_AGY_HOME` nếu cần.
 
-Worker lưu SQLite và ảnh riêng tư ở `~/.the-gu/try-on` theo mặc định. Ảnh đầu vào được xóa sau lượt thử. Kết quả riêng tư hết hạn sau 1 giờ kể từ lúc hoàn tất. Khi cùng tài khoản gửi lại cùng ảnh và lựa chọn mẫu, worker trả các ảnh đã sẵn sàng trong cache và giữ nguyên hạn xem. Lượt dùng cache không tính thêm hạn mức. Ảnh kết quả đăng lên Khám phá được lưu riêng trong SQLite và vẫn hiển thị sau khi lượt thử hết hạn. `TRY_ON_DATA_DIR` đổi nơi lưu. Hai biến hạn mức trong `.env.example` tính theo ngày Việt Nam. Khi đóng worker, lượt đang xử lý kết thúc với các ảnh đã hoàn thành và lượt đang chờ tiếp tục khi khởi động lại.
+Worker lưu lượt thử và ảnh riêng tư ở `~/.the-gu/try-on` theo mặc định. Ảnh đầu vào được xóa sau lượt thử. Kết quả riêng tư hết hạn sau 1 giờ kể từ lúc hoàn tất. Khi cùng tài khoản gửi lại cùng ảnh và lựa chọn mẫu, worker trả các ảnh đã sẵn sàng trong cache và giữ nguyên hạn xem. Lượt dùng cache không tính thêm hạn mức. Khi người dùng đăng ảnh lên Khám phá, web sao chép ảnh kết quả sang Supabase Storage để bài vẫn hiển thị sau khi lượt thử hết hạn. `TRY_ON_DATA_DIR` đổi nơi lưu. Hai biến hạn mức trong `.env.example` tính theo ngày Việt Nam. Khi đóng worker, lượt đang xử lý kết thúc với các ảnh đã hoàn thành và lượt đang chờ tiếp tục khi khởi động lại.
 
 Trong **Phối gu**, nút **Thử bản phối** gửi ảnh cá nhân cùng bản phối và cảnh đã chọn. Lượt thử dùng chung hạn mức với Thử guốc và xóa cả hai ảnh đầu vào khi hoàn tất. Cập nhật và khởi động lại worker khi triển khai bản web có tính năng này.
 
-Khám phá dùng cùng worker và SQLite để lưu bình luận, trả lời, lượt thích và thông báo theo tài khoản. Khởi động lại worker sau khi cập nhật để tự thêm các bảng vào cơ sở dữ liệu hiện có. Bài mới hiển thị tên Google đã dùng khi đăng. Các bài cũ còn liên kết với lượt thử được khôi phục chủ bài để nhận thông báo. Tương tác hoạt động khi worker và đăng nhập Google được cấu hình, kể cả khi tắt tạo ảnh bằng `TRY_ON_ENABLED=false`.
+Khám phá lưu bài viết, bình luận, lượt thích và thông báo ở Supabase. Chạy [migration Khám phá](supabase/migrations/20261210000100_hosted_community.sql) và cấu hình `SUPABASE_SECRET_KEY` cho web trước khi triển khai. Migration tạo bucket riêng tư `community-posts` cho ảnh thành viên đã đăng. Trước khi chuyển từ bản SQLite cũ, giữ bản sao `jobs.sqlite` và chuyển dữ liệu cộng đồng còn dùng, gồm cả danh sách bài đã ẩn. Bài đã đăng và tương tác vẫn truy cập được khi worker ngừng chạy.
 
 ### Dùng Thử guốc AI trên Vercel
 
@@ -41,7 +41,7 @@ Vercel Functions giới hạn request mặc định ở 4,5 MB, tính cả ảnh
 
 ### Quản trị The Gu
 
-Đăng nhập bằng Google với `nbkfucs@gmail.com`, rồi mở **Tài khoản → Quản trị** (`/quan-tri`). Khởi động lại worker sau khi cập nhật để worker tạo bảng mới trên SQLite hiện có. Khi đã kết nối, trang Quản trị cho phép bật hoặc tắt lượt tạo ảnh mới, đặt giới hạn từ 1 đến 25 MB mỗi ảnh, chọn định dạng JPG, PNG và WebP, và xoá bài khỏi Khám phá.
+Đăng nhập bằng tài khoản quản trị Google rồi mở **Tài khoản → Quản trị** (`/quan-tri`). Khi worker đã kết nối, quản trị viên có thể bật hoặc tắt lượt tạo ảnh mới, đặt giới hạn từ 1 đến 25 MB mỗi ảnh và chọn định dạng JPG, PNG và WebP. Quản trị viên có thể xoá bài khỏi Khám phá ngay cả khi worker dừng.
 
 Thêm tài khoản quản trị qua biến môi trường phía máy chủ `ADDITIONAL_ADMIN_EMAILS`. Phân cách nhiều email bằng dấu phẩy và triển khai lại web sau khi đổi cấu hình.
 

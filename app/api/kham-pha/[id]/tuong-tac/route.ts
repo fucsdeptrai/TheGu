@@ -6,7 +6,7 @@ import { tryOnError } from '../../../../thu-guoc/server';
 async function interaction(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!jobIdPattern.test(id) && !samplePosts.some(post => post.id === id)) return tryOnError('not_found', 404);
-  return communityRequest(request, `/social/${id}`);
+  return communityRequest(request, { kind: 'thread', id });
 }
 
 export const GET = interaction;

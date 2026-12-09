@@ -47,11 +47,11 @@ function observePostImage(image: HTMLImageElement, load: () => void) {
   };
 }
 
-export function CommunityFeed({ feed, imageUrls, signedIn, workerConfigured }: {
+export function CommunityFeed({ feed, imageUrls, signedIn, communityConfigured }: {
   feed: ExplorePosts | 'unavailable';
   imageUrls: Record<string, string>;
   signedIn: boolean;
-  workerConfigured: boolean;
+  communityConfigured: boolean;
 }) {
   const search = useSearchParams();
   const [filter, setFilter] = useState<Filter>('Tất cả');
@@ -79,7 +79,7 @@ export function CommunityFeed({ feed, imageUrls, signedIn, workerConfigured }: {
   const selectedPost = posts[selectedIndex];
 
   useEffect(() => {
-    if (!workerConfigured) return;
+    if (!communityConfigured || feed === 'unavailable') return;
     const controller = new AbortController();
 
     fetch('/api/kham-pha/tuong-tac', { signal: controller.signal })
@@ -89,7 +89,7 @@ export function CommunityFeed({ feed, imageUrls, signedIn, workerConfigured }: {
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [workerConfigured]);
+  }, [communityConfigured, feed]);
 
   useEffect(() => {
     if (!linkedPostId) return;

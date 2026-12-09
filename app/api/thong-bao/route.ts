@@ -1,7 +1,7 @@
 import { communityRequest } from '../../community-server';
 
 function inbox(request: Request) {
-  return communityRequest(request, '/notices', true);
+  return communityRequest(request, { kind: 'notices' });
 }
 
 export const GET = inbox;

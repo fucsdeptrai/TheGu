@@ -12,7 +12,6 @@ import { discardAntigravityConversation, renderAntigravityBatch } from './try-on
 import { CodexImageError, discardCodexImages, renderTryOn } from './try-on-codex.mjs';
 import { createTryOnR2 } from './try-on-r2.mjs';
 import { tryOnPromptVersion } from './try-on-prompt.mjs';
-import { openCommunityStore, readAction, requestAuthor } from './community-store.mjs';
 
 const token = process.env.TRY_ON_WORKER_TOKEN;
 const provider = process.env.TRY_ON_PROVIDER || 'codex';
@@ -80,14 +79,6 @@ db.exec(`
     conversation_id TEXT NOT NULL,
     PRIMARY KEY (job_id, conversation_id)
   );
-  CREATE TABLE IF NOT EXISTS posts (
-    id TEXT PRIMARY KEY,
-    job_id TEXT NOT NULL,
-    shoe_id TEXT NOT NULL,
-    created_at INTEGER NOT NULL,
-    image BLOB NOT NULL,
-    UNIQUE (job_id, shoe_id)
-  );
   CREATE TABLE IF NOT EXISTS try_on_settings (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     settings TEXT NOT NULL
@@ -105,10 +96,8 @@ if (!db.prepare('PRAGMA table_info(jobs)').all().some(column => column.name === 
 if (!db.prepare('PRAGMA table_info(slots)').all().some(column => column.name === 'r2_status')) {
   db.exec('ALTER TABLE slots ADD COLUMN r2_status TEXT');
 }
-const community = openCommunityStore(db, sendJson);
 const storedSettings = db.prepare('SELECT settings FROM try_on_settings WHERE id = 1');
 const saveSettings = db.prepare('INSERT INTO try_on_settings VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET settings = excluded.settings');
-const removedSlot = db.prepare('SELECT 1 FROM removed_posts WHERE job_id = ? AND shoe_id = ?');
 
 function readSettings() {
   const row = storedSettings.get();
@@ -122,13 +111,7 @@ const cachedJobs = db.prepare(`
   WHERE owner = ? AND photo_key = ? AND status = 'done' AND expires_at > ?
   ORDER BY expires_at DESC
 `);
-const slotsByJob = db.prepare(`
-  SELECT slots.shoe_id AS shoeId, status, thread_id AS threadId, r2_status AS r2Status, posts.id AS postId,
-    removed_posts.id IS NOT NULL AS removed
-  FROM slots LEFT JOIN posts ON posts.job_id = slots.job_id AND posts.shoe_id = slots.shoe_id
-  LEFT JOIN removed_posts ON removed_posts.job_id = slots.job_id AND removed_posts.shoe_id = slots.shoe_id
-  WHERE slots.job_id = ?
-`);
+const slotsByJob = db.prepare('SELECT shoe_id AS shoeId, status, thread_id AS threadId, r2_status AS r2Status FROM slots WHERE job_id = ?');
 const activeByOwner = db.prepare("SELECT id FROM jobs WHERE owner = ? AND status IN ('queued', 'running')");
 const memberUsage = db.prepare('SELECT count(*) AS total FROM jobs WHERE day = ? AND owner = ?');
 const allUsage = db.prepare('SELECT count(*) AS total FROM jobs WHERE day = ?');
@@ -141,10 +124,6 @@ const storedSlot = db.prepare("UPDATE slots SET r2_status = 'stored' WHERE job_i
 const setThread = db.prepare('UPDATE slots SET thread_id = ? WHERE job_id = ? AND shoe_id = ?');
 const saveAgyConversation = db.prepare('INSERT OR IGNORE INTO antigravity_conversations (job_id, conversation_id) VALUES (?, ?)');
 const agyConversations = db.prepare('SELECT conversation_id AS id FROM antigravity_conversations WHERE job_id = ?');
-const insertPost = db.prepare('INSERT OR IGNORE INTO posts (id, job_id, shoe_id, created_at, image, owner, author_name) VALUES (?, ?, ?, ?, ?, ?, ?)');
-const namePreviouslyPublishedPost = db.prepare('UPDATE posts SET author_name = ? WHERE id = ? AND owner = ? AND author_name IS NULL');
-const listPosts = db.prepare('SELECT id, shoe_id AS shoeId, created_at AS createdAt, author_name AS authorName FROM posts ORDER BY created_at DESC, id DESC');
-const postImage = db.prepare('SELECT image FROM posts WHERE id = ?');
 const stopSignal = new AbortController();
 const uploads = new Set();
 let work;
@@ -481,6 +460,22 @@ async function submit(request, response, owner, kind) {
   }
 }
 
+async function readSettingsPayload(request) {
+  if (request.headers['content-type'] !== 'application/json') return null;
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+    size += chunk.length;
+    if (size > 4096) return null;
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    return null;
+  }
+}
+
 async function handle(request, response) {
   const bearer = Buffer.from(request.headers.authorization || '');
   if (bearer.length !== expectedBearer.length || !timingSafeEqual(bearer, expectedBearer)) {
@@ -493,48 +488,25 @@ async function handle(request, response) {
   if (base === 'settings' && id === undefined && request.method === 'GET') {
     return sendJson(response, 200, { settings: readSettings() });
   }
-  if (base === 'posts' && request.method === 'GET' && shoeId === undefined) {
-    if (id === undefined) {
-      const posts = listPosts.all();
-      return sendJson(response, 200, url.searchParams.get('catalog') === '1'
-        ? { posts, hiddenSampleIds: community.hiddenSampleIds() }
-        : posts);
-    }
-    const post = jobIdPattern.test(id) && postImage.get(id);
-    if (!post) return sendJson(response, 404, { error: 'not_found' });
-    return sendImage(response, post.image);
-  }
-
   const owner = request.headers['x-try-on-owner'];
   if (base === 'admin' && extra === undefined) {
     if (request.headers['x-try-on-admin'] !== '1' || typeof owner !== 'string' || !jobIdPattern.test(owner)) {
       return sendJson(response, 403, { error: 'forbidden' });
     }
     if (id === 'settings' && shoeId === undefined && request.method === 'PUT') {
-      const settings = await readAction(request);
+      const settings = await readSettingsPayload(request);
       if (!validTryOnSettings(settings)) return sendJson(response, 400, { error: 'invalid_settings' });
       const { enabled, photoLimitMb, formats } = settings;
       saveSettings.run(JSON.stringify({ enabled, photoLimitMb, formats }));
       return sendJson(response, 200, { saved: true });
     }
-    if (id === 'posts' && shoeId && request.method === 'DELETE') {
-      if (!community.hidePost(shoeId)) return sendJson(response, 404, { error: 'not_found' });
-      return sendJson(response, 200, { removed: true });
-    }
     return sendJson(response, 404, { error: 'not_found' });
-  }
-  if ((base === 'social' || base === 'notices') && shoeId === undefined) {
-    if (owner !== undefined && (typeof owner !== 'string' || !jobIdPattern.test(owner))) {
-      return sendJson(response, 403, { error: 'forbidden' });
-    }
-    return community.handle(request, response, base, id, owner ?? null);
   }
   if (typeof owner !== 'string' || !jobIdPattern.test(owner)) return sendJson(response, 403, { error: 'forbidden' });
   if ((base === 'jobs' || base === 'outfit-jobs') && id === undefined && request.method === 'POST') {
     return submit(request, response, owner, base === 'outfit-jobs' ? 'outfit' : 'shoe');
   }
-  const publishing = request.method === 'POST' && Boolean(shoeId);
-  if (base !== 'jobs' || !id || !jobIdPattern.test(id) || extra !== undefined || (!publishing && request.method !== 'GET')) {
+  if (base !== 'jobs' || !id || !jobIdPattern.test(id) || extra !== undefined || request.method !== 'GET') {
     return sendJson(response, 404, { error: 'not_found' });
   }
 
@@ -543,20 +515,14 @@ async function handle(request, response) {
   const slots = slotsByJob.all(id);
   if (!shoeId) return sendJson(response, 200, {
     id, kind: job.kind, status: job.status, expiresAt: job.expires_at,
-    slots: slots.map(({ shoeId, status, postId, removed }) => ({ shoeId, status, published: Boolean(postId), removed: Boolean(removed) })),
+    slots: slots.map(({ shoeId, status }) => ({ shoeId, status, published: false, removed: false })),
   });
   const slot = slots.find(slot => slot.shoeId === shoeId);
   if (slot?.status !== 'ready') {
     return sendJson(response, 404, { error: 'not_found' });
   }
 
-  if (publishing && slot.removed) return sendJson(response, 410, { error: 'post_removed' });
-  if (publishing && slot.postId) {
-    namePreviouslyPublishedPost.run(requestAuthor(request), slot.postId, owner);
-    return sendJson(response, 200, { published: true });
-  }
-
-  if (!publishing && r2?.enabled && slot.r2Status === 'stored' && url.searchParams.get('local') !== '1') {
+  if (r2?.enabled && slot.r2Status === 'stored' && url.searchParams.get('local') !== '1') {
     const location = await r2.downloadUrl(id, shoeId, job.expires_at).catch(() => null);
     if (location) {
       response.writeHead(302, { Location: location, 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' });
@@ -570,12 +536,6 @@ async function handle(request, response) {
   } catch (error) {
     if (error.code === 'ENOENT') return sendJson(response, 404, { error: 'not_found' });
     throw error;
-  }
-  if (publishing) {
-    if (!jobById.get(id, owner, Date.now())) return sendJson(response, 404, { error: 'not_found' });
-    if (removedSlot.get(id, shoeId)) return sendJson(response, 410, { error: 'post_removed' });
-    insertPost.run(randomUUID(), id, shoeId, Date.now(), image, owner, requestAuthor(request));
-    return sendJson(response, 200, { published: true });
   }
   sendImage(response, image);
 }
