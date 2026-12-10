@@ -1,31 +1,75 @@
 'use client';
 
-import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Compass, Plus } from 'lucide-react';
-import { startTransition, useOptimistic, type ReactNode } from 'react';
+import { createContext, startTransition, useContext, useEffect, useLayoutEffect, useOptimistic, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { FeedSkeleton } from './feed-skeleton';
+import { PageNavigation, TransitionLink } from './transition-link';
 
 const destinations = [
   { href: '/', name: 'Khám phá', Icon: Compass },
   { href: '/thu-guoc', name: 'Thử guốc AI', Icon: Plus },
   { href: '/phoi-gu', name: 'Phối gu', Icon: Hanger },
 ];
+const splashMinMs = 250;
+const splashMaxMs = 1000;
+const PageLoading = createContext<Dispatch<SetStateAction<string | null>> | null>(null);
+
+type Splash = { from: string; startedAt: number; minimumMs: number };
 
 export function SiteNav({ brand, actions, children }: { brand: ReactNode; actions: ReactNode; children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [activePath, setActivePath] = useOptimistic(pathname);
+  const [splash, setSplash] = useState<Splash | null>(null);
+  const [loadingPath, setLoadingPath] = useState<string | null>(null);
   const pending = activePath === pathname ? undefined : destinations.find(page => page.href === activePath);
 
+  useEffect(() => {
+    if (!splash) return;
+    const waiting = pathname === splash.from || loadingPath === pathname;
+    const deadline = splash.startedAt + (waiting ? splashMaxMs : splash.minimumMs);
+    const timer = window.setTimeout(() => setSplash(current => current === splash ? null : current),
+      Math.max(0, deadline - performance.now()));
+    return () => window.clearTimeout(timer);
+  }, [loadingPath, pathname, splash]);
+
+  useEffect(() => {
+    const clearSplash = () => setSplash(null);
+    window.addEventListener('popstate', clearSplash);
+    return () => window.removeEventListener('popstate', clearSplash);
+  }, []);
+
+  function push(href: string, path: string) {
+    startTransition(() => {
+      setActivePath(path);
+      router.push(href);
+    });
+  }
+
+  function navigate(href: string) {
+    const target = new URL(href, window.location.href);
+    if (target.origin !== window.location.origin ||
+        !destinations.some(page => page.href === pathname) || !destinations.some(page => page.href === target.pathname)) return false;
+    if (target.pathname === pathname) {
+      setSplash(null);
+      return false;
+    }
+
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setSplash({ from: pathname, startedAt: performance.now(), minimumMs: reduceMotion ? 0 : splashMinMs });
+    push(href, target.pathname);
+    return true;
+  }
+
   return (
-    <>
+    <PageNavigation value={navigate}>
       <header className="site-header">
         <div className="header-inner">
           {brand}
           <nav className="site-nav" aria-label="Điều hướng chính">
             {destinations.map(({ href, name, Icon }) => (
-              <Link
+              <TransitionLink
                 key={href}
                 href={href}
                 className={Icon === Plus ? 'site-nav-try-on' : undefined}
@@ -34,10 +78,7 @@ export function SiteNav({ brand, actions, children }: { brand: ReactNode; action
                 title={name}
                 onNavigate={event => {
                   event.preventDefault();
-                  startTransition(() => {
-                    setActivePath(href);
-                    router.push(href);
-                  });
+                  push(href, href);
                 }}
               >
                 <span className="site-nav-icon"><Icon size={20} strokeWidth={1.6} aria-hidden="true" /></span>
@@ -47,22 +88,34 @@ export function SiteNav({ brand, actions, children }: { brand: ReactNode; action
                     <path d="M1 4C4 4 5 1 10 1c4 0 6 2 11 1.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
                   </svg>
                 )}
-              </Link>
+              </TransitionLink>
             ))}
           </nav>
           {actions}
         </div>
       </header>
       <main id="noi-dung" aria-busy={pending ? true : undefined}>
-        <div hidden={Boolean(pending)}>{children}</div>
+        <div hidden={Boolean(pending)}>
+          <PageLoading value={setLoadingPath}>{children}</PageLoading>
+        </div>
         {pending && <TabSkeleton key={pending.href} page={pending} />}
       </main>
-    </>
+      <div className="page-splash" data-visible={splash ? '' : undefined} aria-hidden="true">
+        <img src="/got-moc/bieu-tuong.webp" alt="" width={112} height={112} />
+      </div>
+    </PageNavigation>
   );
 }
 
 export function SiteLoading() {
   const pathname = usePathname();
+  const setLoadingPath = useContext(PageLoading);
+
+  useLayoutEffect(() => {
+    setLoadingPath?.(pathname);
+    return () => setLoadingPath?.(current => current === pathname ? null : current);
+  }, [pathname, setLoadingPath]);
+
   return <TabSkeleton page={destinations.find(page => page.href === pathname)} />;
 }
 

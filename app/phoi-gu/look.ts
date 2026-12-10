@@ -3,6 +3,7 @@ import { bodies, pieces, scenes, type Body, type WardrobePhoto } from './wardrob
 
 export type Outfit = { top: WardrobePhoto | null; bottom: WardrobePhoto | null };
 export type StudioLook = { body: Body; scene: WardrobePhoto; outfit: Outfit; shoe: Shoe };
+export const sceneFraming = { zoom: 1.2, verticalFocus: .58, modelScale: .8 };
 
 export function lookKey({ body, scene, outfit, shoe }: StudioLook) {
   return [body.id, scene.id, outfit.top?.id, outfit.bottom?.id, shoe.id].join(',');

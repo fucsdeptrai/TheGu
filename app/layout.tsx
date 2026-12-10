@@ -2,9 +2,11 @@ import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
 import { UserRound } from 'lucide-react';
 import { getAuthUser } from './auth/server';
+import { AvatarPortrait } from './avatar-portrait';
 import { gotMocUrl } from './catalog';
 import { Notifications } from './notifications';
 import { SiteNav } from './site-nav';
+import { TransitionLink } from './transition-link';
 import './globals.css';
 
 const googleFonts = 'https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;1,400&family=Plus+Jakarta+Sans:wght@400..700&display=swap&subset=vietnamese';
@@ -26,7 +28,6 @@ export const viewport: Viewport = { viewportFit: 'cover' };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const user = await getAuthUser();
-  const avatarInitial = user?.name?.trim().split(/\s+/).at(-1)?.[0] ?? user?.email?.[0];
 
   return (
     <html lang="vi">
@@ -41,19 +42,17 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <a className="skip-link" href="#noi-dung">Đến nội dung</a>
         <SiteNav
           brand={(
-            <Link className="brand" href="/">
+            <TransitionLink className="brand" href="/">
               <img src="/got-moc/bieu-tuong.webp" alt="" width={36} height={36} />
               <span>The Gu</span>
-            </Link>
+            </TransitionLink>
           )}
           actions={(
             <div className="header-actions">
               <Notifications key={user?.id ?? 'guest'} quizInviteId={user?.quizInviteId} signedIn={Boolean(user)} />
               <Link className="header-account" href="/dang-nhap" aria-label={user ? 'Tài khoản' : undefined}>
                 {user ? (
-                  <span className="header-avatar" aria-hidden="true">
-                    {avatarInitial?.toLocaleUpperCase('vi') ?? <UserRound size={16} strokeWidth={1.65} />}
-                  </span>
+                  <AvatarPortrait className="header-avatar" initial={user.avatarInitial} src={user.avatarUrl} />
                 ) : <><UserRound size={16} aria-hidden="true" /> Đăng nhập</>}
               </Link>
             </div>

@@ -6,6 +6,7 @@ import { getAuthConfig } from '../auth/config';
 import { outfitReturnKey, outfitReturnUrl } from '../auth/outfit-return';
 import { getAuthUser } from '../auth/server';
 import { continueWithGoogle, signOut } from './actions';
+import { AvatarEditor } from './avatar-editor';
 
 export const metadata: Metadata = { title: 'Tài khoản' };
 
@@ -22,12 +23,13 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           <img src="/got-moc/hero-chi-tiet.webp" alt="Cận cảnh guốc mộc Wabi và quai hoa sen" decoding="async" />
         </div>
         <section className="panel account-panel" aria-labelledby="account-heading">
-          <img src="/got-moc/bieu-tuong.webp" alt="" width={46} height={46} />
+          {!user && <img src="/got-moc/bieu-tuong.webp" alt="" width={46} height={46} />}
           <h1 id="account-heading">{user ? 'Tài khoản của bạn' : 'Đăng nhập'}</h1>
           {user ? (
             <>
               {user.name && <p className="account-name">{user.name}</p>}
               {user.email && <p className="panel-note">{user.email}</p>}
+              <AvatarEditor initial={user.avatarInitial} src={user.avatarUrl} />
               {loi === 'dang-xuat' && <p className="feedback" role="alert">Đăng xuất chưa thành công. Bạn có thể thử lại.</p>}
               <div className="panel-actions">
                 {returnKey && <Link className="button" href={outfitReturnUrl(returnKey)}>Tiếp tục thử bản phối</Link>}

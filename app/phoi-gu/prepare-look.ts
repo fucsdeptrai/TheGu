@@ -1,13 +1,12 @@
-import { modelFits } from './front-preview';
 import { renderModel } from './garment-layer';
-import type { StudioLook } from './look';
+import { sceneFraming, type StudioLook } from './look';
 
 export async function prepareLook({ body, scene, outfit, shoe }: StudioLook): Promise<Blob> {
   const background = new Image();
   background.src = scene.image.src;
   const [, model] = await Promise.all([
     background.decode(),
-    renderModel({ body, pose: modelFits[body.id], ...outfit, shoe }),
+    renderModel({ body, ...outfit, shoe }),
   ]);
 
   const canvas = document.createElement('canvas');
@@ -18,14 +17,15 @@ export async function prepareLook({ body, scene, outfit, shoe }: StudioLook): Pr
   if (!context) throw new Error('invalid_outfit');
 
   // Match the portrait preview's cover crop and the model's vertical inset.
-  const crop = Math.max(width / background.naturalWidth, height / background.naturalHeight);
+  const crop = Math.max(width / background.naturalWidth, height / background.naturalHeight) * sceneFraming.zoom;
   const bgWidth = background.naturalWidth * crop;
   const bgHeight = background.naturalHeight * crop;
-  context.drawImage(background, (width - bgWidth) / 2, (height - bgHeight) * .58, bgWidth, bgHeight);
+  context.drawImage(background, (width - bgWidth) / 2, (height - bgHeight) * sceneFraming.verticalFocus, bgWidth, bgHeight);
 
-  const modelHeight = height * .964;
+  const modelInset = height * .018;
+  const modelHeight = (height - 2 * modelInset) * sceneFraming.modelScale;
   const modelWidth = modelHeight * model.width / model.height;
-  context.drawImage(model, (width - modelWidth) / 2, height * .018, modelWidth, modelHeight);
+  context.drawImage(model, (width - modelWidth) / 2, height - modelInset - modelHeight, modelWidth, modelHeight);
 
   return new Promise((resolve, reject) => canvas.toBlob(blob => {
     if (blob) resolve(blob);

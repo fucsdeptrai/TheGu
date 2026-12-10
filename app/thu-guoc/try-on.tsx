@@ -44,17 +44,18 @@ function submitErrorMessage(settings: TryOnSettings, error?: string) {
     case 'invalid_selection': return 'Hãy chọn ít nhất một mẫu guốc hoặc thêm ảnh guốc của bạn.';
     case 'invalid_priorities': return 'Các tùy chọn nâng cao không hợp lệ. Hãy tải lại trang và thử lại.';
     case 'photo_too_large': return `Chưa thể gửi ảnh. Hãy chọn ảnh nhỏ hơn (tối đa ${settings.photoLimitMb} MB mỗi ảnh).`;
-    case 'quota_exhausted': return 'Đã hết lượt thử hôm nay. Bạn có thể thử lại sau 0 giờ, giờ Việt Nam.';
     case 'job_expired': return 'Lượt thử trước đã hết hạn. Bạn có thể bấm Tạo ảnh để thử lại.';
     case 'login_required': return 'Phiên đăng nhập đã hết. Hãy đăng nhập lại để tạo ảnh.';
+    case 'admin_required': return 'Hãy đăng nhập bằng tài khoản quản trị để tạo ảnh.';
     default: return 'Chưa thể tạo ảnh lúc này. Hãy thử lại sau ít phút.';
   }
 }
 
-export function TryOn({ shoes, look, member, initialJobId }: {
+export function TryOn({ shoes, look, signedIn, canCreate, initialJobId }: {
   shoes: Shoe[];
   look: StudioLook | null;
-  member: boolean;
+  signedIn: boolean;
+  canCreate: boolean;
   initialJobId: string | null;
 }) {
   const [loadedSettings, setLoadedSettings] = useState<TryOnSettings | null>(null);
@@ -78,6 +79,7 @@ export function TryOn({ shoes, look, member, initialJobId }: {
   const canGenerate = photos.person?.loaded && (!photos.shoe || photos.shoe.loaded) && validPhotos && hasSelection && !locked && !busyUpload;
 
   useEffect(() => {
+    if (!canCreate) return;
     const controller = new AbortController();
 
     async function loadSettings() {
@@ -92,7 +94,7 @@ export function TryOn({ shoes, look, member, initialJobId }: {
 
     void loadSettings();
     return () => controller.abort();
-  }, []);
+  }, [canCreate]);
 
   useEffect(() => {
     if (!jobId) return;
@@ -168,7 +170,7 @@ export function TryOn({ shoes, look, member, initialJobId }: {
   }
 
   async function generate() {
-    if (!photos.person || !canGenerate || submittingRef.current || !member || !settings.enabled) return;
+    if (!canCreate || !photos.person || !canGenerate || submittingRef.current || !settings.enabled) return;
     submittingRef.current = true;
     setSubmitting(true);
     setError('');
@@ -236,15 +238,10 @@ export function TryOn({ shoes, look, member, initialJobId }: {
 
   const actions = (
     <>
-      {settings.enabled && member && (
+      {settings.enabled && (
         <button type="button" className="button try-on-submit" disabled={!canGenerate} onClick={generate}>
           <Sparkles size={20} aria-hidden="true" /> {submitting ? 'Đang gửi ảnh…' : 'Tạo ảnh'}
         </button>
-      )}
-      {settings.enabled && !member && (
-        <Link className="button try-on-login" href={look ? { pathname: '/dang-nhap', query: { phoi: lookKey(look) } } : '/dang-nhap'}>
-          Đăng nhập để tạo ảnh
-        </Link>
       )}
       {loadedSettings && !settings.enabled && <p className="panel-note">Tính năng tạo ảnh đang tạm đóng.</p>}
       {!loadedSettings && <p className="panel-note" role="status">Đang tải cấu hình {look ? 'thử bản phối' : 'thử guốc'}…</p>}
@@ -261,15 +258,25 @@ export function TryOn({ shoes, look, member, initialJobId }: {
           <p className="panel-note">{[look.outfit.top?.name, look.outfit.bottom?.name, look.shoe.name, look.scene.name].filter(Boolean).join(' · ')}</p>
         </section>
       )}
-      <section className="panel photo-panel" aria-labelledby="photo-title">
+      {!canCreate && (
+        <section className="panel">
+          <p className="panel-note">Tính năng tạo ảnh dành cho tài khoản quản trị.</p>
+          {!signedIn && (
+            <Link className="button try-on-login" href={look ? { pathname: '/dang-nhap', query: { phoi: lookKey(look) } } : '/dang-nhap'}>
+              Đăng nhập
+            </Link>
+          )}
+        </section>
+      )}
+      {canCreate && <section className="panel photo-panel" aria-labelledby="photo-title">
         <h2 id="photo-title">Ảnh của bạn</h2>
         <p className="panel-note">{look
           ? 'Chọn ảnh toàn thân, thấy rõ khuôn mặt. AI sẽ đặt bạn vào khung cảnh với bản phối đã chọn.'
           : 'Dùng ảnh toàn thân của một người, thấy rõ cả hai bàn chân.'}</p>
         {renderUpload('person', 'Ảnh cá nhân')}
         {look && actions}
-      </section>
-      {!look && <section className="panel" aria-labelledby="shoe-title">
+      </section>}
+      {canCreate && !look && <section className="panel" aria-labelledby="shoe-title">
         <h2 id="shoe-title">Chọn guốc để thử</h2>
         <div className="shoe-picker" role="group" aria-labelledby="shoe-title">
           {shoes.map(shoe => {

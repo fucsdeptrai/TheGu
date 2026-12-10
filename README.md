@@ -16,20 +16,20 @@ Mở `http://127.0.0.1:3000`. Phối gu ghép trang phục chính diện bằng 
 
 Xem [cấu hình Google OAuth cho Supabase](https://supabase.com/docs/guides/auth/social-sign-in/auth-google).
 
+Chạy migration ảnh đại diện trên Supabase trước khi triển khai tính năng đổi ảnh ở trang Tài khoản. Bucket `account-avatars` lưu riêng một ảnh WebP cho mỗi tài khoản. [Migration ảnh đại diện](supabase/migrations/20261208000100_account_avatars.sql) · [Quyền truy cập Supabase Storage](https://supabase.com/docs/guides/storage/security/access-control)
+
 ## Thử guốc AI trên Mac
 
 1. Dùng Node.js 22.18 trở lên và Codex CLI. Đăng nhập trước trong CLI bằng tài khoản có quyền tạo ảnh và đặt `TRY_ON_CODEX_HOME` thành đường dẫn tuyệt đối tới hồ sơ Codex đã đăng nhập, ví dụ `/Users/tên-tài-khoản/.codex`.
 2. Cấu hình đăng nhập Google như trên và dùng `openssl rand -hex 32` để tạo giá trị cho `TRY_ON_WORKER_TOKEN` trong `.env.local`. Chỉ tiến trình web và worker cần token này.
-3. Chạy `npm run try-on:worker` ở cửa sổ riêng và khởi động web trên cùng máy. Bật `TRY_ON_ENABLED=true` cho môi trường kiểm thử, khởi động lại web và thử đủ năm mẫu bằng ảnh mẫu. Chỉ bật cờ cho môi trường phục vụ thành viên sau khi kiểm tra đúng mẫu guốc và độ giống ảnh nguồn.
-4. Mở `/thu-guoc` khi đã đăng nhập. Worker chỉ lắng nghe ở `127.0.0.1`. Nếu dùng điện thoại để thử camera, truy cập web qua HTTPS và cập nhật `APP_URL` cùng URL callback OAuth cho origin đó.
-
-Để thử ngay trên Mac khi chưa cấu hình Google, đặt `TRY_ON_ENABLED=true` và `TRY_ON_LOCAL_MODE=true` trong `.env.local`. Chạy `npm run dev` và worker rồi mở `http://127.0.0.1:3000/thu-guoc`. Chế độ này chỉ áp dụng cho web chạy ở chế độ phát triển và được truy cập trực tiếp từ máy đang chạy web.
+3. Chạy `npm run try-on:worker` ở cửa sổ riêng và khởi động web trên cùng máy. Bật `TRY_ON_ENABLED=true` cho môi trường kiểm thử, khởi động lại web và thử đủ năm mẫu bằng ảnh mẫu. Kiểm tra đúng mẫu guốc và độ giống ảnh nguồn trước khi bật trên bản triển khai.
+4. Mở `/thu-guoc` sau khi đăng nhập bằng tài khoản quản trị Google. Worker chỉ lắng nghe ở `127.0.0.1`. Nếu dùng điện thoại để thử camera, truy cập web qua HTTPS và cập nhật `APP_URL` cùng URL callback OAuth cho origin đó.
 
 Codex xử lý song song các mẫu được chọn, kể cả ảnh guốc người dùng tải lên. `TRY_ON_CODEX_BIN` chọn đường dẫn tới CLI. Khi phục vụ thành viên, dùng một tài khoản hệ điều hành riêng cho worker và chạy Codex từ hồ sơ của tài khoản đó. Có thể chọn Google Antigravity bằng `TRY_ON_PROVIDER=antigravity` và cấu hình `TRY_ON_AGY_BIN`, `TRY_ON_AGY_HOME` nếu cần.
 
-Worker lưu lượt thử và ảnh riêng tư ở `~/.the-gu/try-on` theo mặc định. Ảnh đầu vào được xóa sau lượt thử. Kết quả riêng tư hết hạn sau 1 giờ kể từ lúc hoàn tất. Khi cùng tài khoản gửi lại cùng ảnh và lựa chọn mẫu, worker trả các ảnh đã sẵn sàng trong cache và giữ nguyên hạn xem. Lượt dùng cache không tính thêm hạn mức. Khi người dùng đăng ảnh lên Khám phá, web sao chép ảnh kết quả sang Supabase Storage để bài vẫn hiển thị sau khi lượt thử hết hạn. `TRY_ON_DATA_DIR` đổi nơi lưu. Hai biến hạn mức trong `.env.example` tính theo ngày Việt Nam. Khi đóng worker, lượt đang xử lý kết thúc với các ảnh đã hoàn thành và lượt đang chờ tiếp tục khi khởi động lại.
+Worker lưu lượt thử và ảnh riêng tư ở `~/.the-gu/try-on` theo mặc định. Ảnh đầu vào được xóa sau lượt thử. Kết quả riêng tư hết hạn sau 1 giờ kể từ lúc hoàn tất. Khi cùng tài khoản gửi lại cùng ảnh và lựa chọn mẫu, worker trả các ảnh đã sẵn sàng trong cache và giữ nguyên hạn xem. Khi người dùng đăng ảnh lên Khám phá, web sao chép ảnh kết quả sang Supabase Storage để bài vẫn hiển thị sau khi lượt thử hết hạn. `TRY_ON_DATA_DIR` đổi nơi lưu. Khi đóng worker, lượt đang xử lý kết thúc với các ảnh đã hoàn thành và lượt đang chờ tiếp tục khi khởi động lại.
 
-Trong **Phối gu**, nút **Thử bản phối** gửi ảnh cá nhân cùng bản phối và cảnh đã chọn. Lượt thử dùng chung hạn mức với Thử guốc và xóa cả hai ảnh đầu vào khi hoàn tất. Cập nhật và khởi động lại worker khi triển khai bản web có tính năng này.
+Trong **Phối gu**, nút **Thử bản phối** gửi ảnh cá nhân cùng bản phối và cảnh đã chọn. Cả hai tính năng tạo ảnh dành cho quản trị viên và cho phép tạo bao nhiêu lượt tùy ý trong ngày, mỗi tài khoản xử lý một lượt tại một thời điểm. Cập nhật và khởi động lại worker khi triển khai bản web có thay đổi về tạo ảnh.
 
 Khám phá lưu bài viết, bình luận, lượt thích và thông báo ở Supabase. Chạy [migration Khám phá](supabase/migrations/20261210000100_hosted_community.sql) và cấu hình `SUPABASE_SECRET_KEY` cho web trước khi triển khai. Migration tạo bucket riêng tư `community-posts` cho ảnh thành viên đã đăng. Trước khi chuyển từ bản SQLite cũ, giữ bản sao `jobs.sqlite` và chuyển dữ liệu cộng đồng còn dùng, gồm cả danh sách bài đã ẩn. Bài đã đăng và tương tác vẫn truy cập được khi worker ngừng chạy.
 
@@ -37,7 +37,7 @@ Khám phá lưu bài viết, bình luận, lượt thích và thông báo ở Su
 
 Áp dụng [migration hàng đợi Thử guốc](supabase/migrations/20261210000200_hosted_try_on.sql) trước khi triển khai Vercel. Vercel cần `SUPABASE_SECRET_KEY`, `APP_URL` và cấu hình Google. Worker dùng `TRY_ON_APP_URL` là origin HTTPS của web và token đã cấu hình trên web. Chạy `npm run try-on:worker` trên máy có Codex CLI đã đăng nhập. Worker chủ động nhận lượt thử qua HTTPS, không cần tên miền hay tunnel tới máy.
 
-Vercel đọc cấu hình, tiến độ và ảnh kết quả từ Supabase. Lượt mới chờ worker tối đa 30 phút. Worker kiểm tra hạn mức khi nhận lượt và gửi từng kết quả đã tạo. Ảnh đầu vào trên Supabase được xoá khi lượt thử hoàn tất. Ảnh kết quả chỉ mở được cho chủ lượt trước thời hạn và được dọn mỗi phút, kể cả khi worker ngừng chạy.
+Vercel đọc cấu hình, tiến độ và ảnh kết quả từ Supabase. Lượt mới chờ worker tối đa 30 phút. Worker gửi từng kết quả đã tạo. Ảnh đầu vào trên Supabase được xoá khi lượt thử hoàn tất. Ảnh kết quả chỉ mở được cho chủ lượt trước thời hạn và được dọn mỗi phút, kể cả khi worker ngừng chạy.
 
 Vercel Functions giới hạn request mặc định ở 4,5 MB, tính cả ảnh người và ảnh guốc nếu gửi chung. [Giới hạn tải lên của Vercel](https://vercel.com/docs/functions/limitations#request-body-size)
 

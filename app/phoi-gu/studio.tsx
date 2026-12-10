@@ -2,10 +2,10 @@
 
 import { useState } from 'react';
 import Image from 'next/image';
-import Link from 'next/link';
 import { ArrowUpRight, Check, ChevronDown, Sparkles } from 'lucide-react';
 import { shoes, shoeImage, shoeLink, type Shoe } from '../catalog';
 import { ShoePicker } from '../shoe-picker';
+import { TransitionLink } from '../transition-link';
 import { FrontPreview } from './front-preview';
 import { lookKey, type Outfit, type StudioLook } from './look';
 import { bodies, pieces, scenes, type Body, type WardrobePhoto } from './wardrobe';
@@ -56,10 +56,10 @@ export function Studio({ initialLook }: { initialLook: StudioLook | null }) {
             </span>
           </a>
           <div className="studio-try-actions">
-            <Link className="button studio-try-on" href={{ pathname: '/thu-guoc', query: { phoi: lookKey({ body, scene, outfit, shoe: selectedShoe }) } }}>
+            <TransitionLink className="button studio-try-on" href={`/thu-guoc?${new URLSearchParams({ phoi: lookKey({ body, scene, outfit, shoe: selectedShoe }) })}`}>
               <Sparkles size={16} aria-hidden="true" /> Thử bản phối
-            </Link>
-            <Link className="studio-try-shoe" href={`/thu-guoc?mau=${selectedShoe.id}`}>Chỉ thử guốc</Link>
+            </TransitionLink>
+            <TransitionLink className="studio-try-shoe" href={`/thu-guoc?mau=${selectedShoe.id}`}>Chỉ thử guốc</TransitionLink>
           </div>
         </div>
       </section>

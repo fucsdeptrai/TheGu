@@ -1,8 +1,8 @@
 'use client';
 
-import Link from 'next/link';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
+import { TransitionLink } from '../transition-link';
 import type { TryOnShoeId } from './contracts';
 
 type Result = {
@@ -82,7 +82,7 @@ export default function ResultsStack({ results }: { results: Result[] }) {
         {result.removed || publishState === 'removed' ? (
           <span className="panel-note" role="status">Bài đã được gỡ khỏi Khám phá.</span>
         ) : result.published || publishState === 'published' ? (
-          <Link className="text-link try-on-product-link" href="/">Đã đăng lên Khám phá</Link>
+          <TransitionLink className="text-link try-on-product-link" href="/">Đã đăng lên Khám phá</TransitionLink>
         ) : (
           <button type="button" className="button button-secondary" disabled={publishState === 'pending'} onClick={() => void publish(result)}>
             {publishState === 'pending' ? 'Đang đăng…' : 'Đăng lên Khám phá'}

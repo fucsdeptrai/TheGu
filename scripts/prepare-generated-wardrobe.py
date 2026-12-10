@@ -301,6 +301,29 @@ def ankle_spans(mask, row):
     return [(left, right) for left, right in zip(edges[::2], edges[1::2]) if right - left >= 10]
 
 
+def spread_shape_1_stance(rgba, center=247):
+    y, x = np.mgrid[:rgba.shape[0], :rgba.shape[1]].astype(np.float32)
+    # Spread both feet and calves together below the knees.
+    offset = 9 * np.clip((x - center) / 12, -1, 1) * feather((y - 430) / 200)
+    return cv2.remap(rgba, x - offset, y, cv2.INTER_LINEAR)
+
+
+def fit_shape_2_trouser_legs(rgba, hem, original_mask):
+    row = int(hem.min()) - 27
+    reference = ankle_spans(original_mask, 626)
+    legs = ankle_spans(rgba[:, :, 3], row)
+    if len(reference) != 2 or len(legs) != 2:
+        return rgba
+
+    y, x = np.mgrid[:rgba.shape[0], :rgba.shape[1]].astype(np.float32)
+    left, right = np.asarray(reference).mean(axis=1) - np.asarray(legs).mean(axis=1)
+    left, right = np.clip([left, right], -28, 28)
+    split = (legs[0][1] + legs[1][0] + left + right) / 2
+    offset = left + (right - left) * feather((x - split + 19) / 38)
+    offset *= feather((y - 455) / (row - 455))
+    return cv2.remap(rgba, (x - offset).astype(np.float32), y, cv2.INTER_LINEAR)
+
+
 def fit_ankles(original, original_mask, image, mask, join):
     height, width = mask.shape
     seam = round(join * height)
@@ -373,6 +396,8 @@ def prepare(masks):
         joins[shape] = {}
         base = cutout(original, original_mask)
         trim_base_feet(base, SHOE_JOINS[shape])
+        if shape == "shape-1":
+            base = spread_shape_1_stance(base)
         save_cutout(out / "base.webp", base)
 
         for source in sorted((SOURCE / shape).glob("*.webp")):
@@ -394,18 +419,25 @@ def prepare(masks):
             if category == "shirt":
                 joins[shape][source.stem] = fabric_edge(image, guide["shirts"][int(number) - 1], waist_columns[shape])
             elif category in ("pants", "skirt"):
-                center = guide["pants" if category == "pants" else "skirts"][int(number) - 1]
-                edge = fabric_edge(
-                    image, [center - 6, center - 2, center, center - 2, center - 6], waist_columns[shape],
-                )
+                waistband = guide["pants" if category == "pants" else "skirts"][int(number) - 1]
+                if isinstance(waistband, int):
+                    waistband = [waistband + offset for offset in (-6, -2, 0, -2, -6)]
+                edge = fabric_edge(image, waistband, waist_columns[shape])
                 if shape == "shape-4":
                     edge = edge_below_blue_top(image, edge, waist_columns[shape])
                 joins[shape][source.stem] = edge
-                trim_base_feet(rgba, SHOE_JOINS[shape], hem_boundary(hems[shape], source.stem))
+                hem = hem_boundary(hems[shape], source.stem)
+                trim_base_feet(rgba, SHOE_JOINS[shape], hem)
+                if shape == "shape-1":
+                    rgba = spread_shape_1_stance(rgba)
+                if shape == "shape-2" and category == "pants" and hem is not None:
+                    rgba = fit_shape_2_trouser_legs(rgba, hem, original_mask)
                 if shape == "shape-3" and source.stem in SHAPE_3_BOTTOM_FITS:
                     rgba = fit_shape_3_bottom(rgba, source.stem, max(edge))
             else:
                 trim_above_ankles(rgba, SHOE_JOINS[shape])
+                if shape == "shape-1":
+                    rgba = spread_shape_1_stance(rgba, 240 if source.stem == "uyen-moc" else 247)
                 add_contact_shadows(rgba)
             save_cutout(out / source.name, rgba)
 

@@ -38,10 +38,7 @@ const codexBin = process.env.TRY_ON_CODEX_BIN || 'codex';
 const agyBin = process.env.TRY_ON_AGY_BIN || 'agy';
 const agyHome = resolve(process.env.TRY_ON_AGY_HOME || homedir());
 const port = positiveSetting('TRY_ON_WORKER_PORT', 3011);
-const memberLimit = positiveSetting('TRY_ON_MEMBER_DAILY_LIMIT', 2);
-const dailyLimit = positiveSetting('TRY_ON_DAILY_LIMIT', 5);
 const retention = 60 * 60_000;
-const dayLength = 24 * 60 * 60_000;
 const vietnamOffset = 7 * 60 * 60_000;
 const renderTimeout = 4 * 60_000;
 const expectedBearer = Buffer.from(`Bearer ${token}`);
@@ -114,8 +111,6 @@ const cachedJobs = db.prepare(`
 `);
 const slotsByJob = db.prepare('SELECT shoe_id AS shoeId, status, thread_id AS threadId, r2_status AS r2Status FROM slots WHERE job_id = ?');
 const activeByOwner = db.prepare("SELECT id FROM jobs WHERE owner = ? AND status IN ('queued', 'running')");
-const memberUsage = db.prepare('SELECT count(*) AS total FROM jobs WHERE day = ? AND owner = ?');
-const allUsage = db.prepare('SELECT count(*) AS total FROM jobs WHERE day = ?');
 const insertJob = db.prepare("INSERT INTO jobs (id, owner, request_id, day, created_at, photo_key, priorities, kind, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued')");
 const insertSlot = db.prepare("INSERT INTO slots (job_id, shoe_id, status) VALUES (?, ?, 'pending')");
 const nextJob = db.prepare("SELECT id, created_at AS createdAt, priorities, kind FROM jobs WHERE status = 'queued' ORDER BY created_at, id LIMIT 1");
@@ -137,7 +132,7 @@ function positiveSetting(name, fallback) {
   return value;
 }
 
-function quotaDay(now) {
+function vietnamDay(now) {
   return new Date(now + vietnamOffset).toISOString().slice(0, 10);
 }
 
@@ -163,12 +158,6 @@ function checkNewJob(owner, requestId, now, photoKey, shoeIds) {
 
   const active = activeByOwner.get(owner);
   if (active) return { status: 409, body: { error: 'active_job', id: active.id } };
-
-  const day = quotaDay(now);
-  if (memberUsage.get(day, owner).total >= memberLimit || allUsage.get(day).total >= dailyLimit) {
-    const retryAt = Date.parse(`${day}T00:00:00+07:00`) + dayLength;
-    return { status: 429, body: { error: 'quota_exhausted', retryAt } };
-  }
 }
 
 async function finishJob(id) {
@@ -314,13 +303,13 @@ async function purgeExpired() {
       }
       db.prepare('DELETE FROM slots WHERE job_id = ?').run(id);
       db.prepare('DELETE FROM antigravity_conversations WHERE job_id = ?').run(id);
-      // Keep the usage row until midnight so expiring an image does not refund the daily quota.
+      // Keep the expired request ID until the job row is purged.
       db.prepare("UPDATE jobs SET status = 'expired', photo_key = NULL WHERE id = ?").run(id);
     } catch {
       console.error('Thử guốc: expired job cleanup will be retried.');
     }
   }
-  db.prepare("DELETE FROM jobs WHERE status = 'expired' AND day < ?").run(quotaDay(Date.now()));
+  db.prepare("DELETE FROM jobs WHERE status = 'expired' AND day < ?").run(vietnamDay(Date.now()));
 }
 
 function wakeCleanup() {
@@ -445,7 +434,7 @@ async function submit(request, response, owner, kind) {
         db.exec('ROLLBACK');
         return sendJson(response, conflict.status, conflict.body);
       }
-      insertJob.run(id, owner, requestId, quotaDay(now), now, photoKey, priorityKey || null, kind);
+      insertJob.run(id, owner, requestId, vietnamDay(now), now, photoKey, priorityKey || null, kind);
       for (const shoeId of shoeIds) insertSlot.run(id, shoeId);
       db.exec('COMMIT');
       committed = true;
