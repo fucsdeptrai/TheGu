@@ -3,6 +3,20 @@ import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { samplePosts } from './catalog.ts';
 
+export const communityImageBucket = 'community-posts';
+
+export function postObject(jobId, shoeId) {
+  return `${jobId}/${shoeId}.webp`;
+}
+
+export async function discoverImageColor(input) {
+  const { default: sharp } = await import('sharp');
+  const thumbnail = await sharp(input).resize(96, 96, { fit: 'inside', withoutEnlargement: true })
+    .flatten({ background: '#f1e8d9' }).toBuffer();
+  const { dominant: { r, g, b } } = await sharp(thumbnail).stats();
+  return `#${[r, g, b].map(channel => channel.toString(16).padStart(2, '0')).join('')}`;
+}
+
 export function discoverImages() {
   return samplePosts.map(({ image }) => {
     const bytes = readFileSync(join(process.cwd(), 'public', image));

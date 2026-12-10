@@ -3,11 +3,11 @@ import { createAuthClient } from './auth/server';
 import { createServiceClient } from './auth/service';
 import { samplePosts } from './catalog';
 import { commentLimit, communityAuthorName, communityBodyLimit, type CommunityAction } from './community-contracts';
+import { communityImageBucket as bucket, discoverImageColor, postObject } from './discover-images.mjs';
 import { jobIdPattern, type ExplorePosts, type TryOnShoeId } from './thu-guoc/contracts';
 import { tryOnError, tryOnSameOrigin } from './thu-guoc/server';
 
 const sampleTitles = new Map(samplePosts.map(post => [post.id, post.title]));
-const bucket = 'community-posts';
 const cacheHeaders = { 'Cache-Control': 'private, no-store' };
 const unavailable = () => tryOnError('unavailable', 503);
 const emptyFeed: ExplorePosts = { posts: [], hiddenSampleIds: [] };
@@ -109,10 +109,6 @@ export async function communityRequest(request: Request, resource: CommunityReso
   return Response.json(result.data, { headers: cacheHeaders });
 }
 
-function postObject(jobId: string, shoeId: string) {
-  return jobId + '/' + shoeId + '.webp';
-}
-
 export async function explorePostImage(id: string) {
   const db = createServiceClient();
   if (!db) return unavailable();
@@ -159,12 +155,14 @@ export async function publishExplorePost(source: PostSource, download: () => Pro
   if (!image.ok) return image;
   if (image.headers.get('Content-Type') !== 'image/webp') return unavailable();
 
-  const { error: uploadError } = await db.storage.from(bucket).upload(postObject(jobId, shoeId), await image.blob(), {
+  const bytes = Buffer.from(await image.arrayBuffer());
+  const imageColor = await discoverImageColor(bytes).catch(() => null);
+  const { error: uploadError } = await db.storage.from(bucket).upload(postObject(jobId, shoeId), bytes, {
     contentType: 'image/webp', upsert: true,
   });
   if (uploadError) return unavailable();
   const { error } = await db.from('community_posts').upsert({
-    id: randomUUID(), job_id: jobId, shoe_id: shoeId, owner, title: source.title, author_name: source.authorName,
+    id: randomUUID(), job_id: jobId, shoe_id: shoeId, owner, title: source.title, author_name: source.authorName, image_color: imageColor,
   }, { onConflict: 'job_id,shoe_id', ignoreDuplicates: true });
   if (error) return unavailable();
 

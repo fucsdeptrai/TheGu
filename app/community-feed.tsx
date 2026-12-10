@@ -7,6 +7,7 @@ import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } f
 import { ChevronLeft, ChevronRight, Grid2X2, Heart, MessageCircle, Rows2, X } from 'lucide-react';
 import { collections, gotMocProfileUrl, samplePosts, shoeLink, shoes, type Shoe } from './catalog';
 import type { CommunityAction, PostActivity, PostThread } from './community-contracts';
+import discoverImageColors from './discover-image-colors.json';
 import { customShoeId, customShoeName, type ExplorePosts } from './thu-guoc/contracts';
 
 const CommentsDialog = dynamic(() => import('./comments-dialog'));
@@ -17,6 +18,7 @@ type Post = {
   date: string;
   shoe?: Shoe;
   image: string;
+  imageColor?: string | null;
   alt: string;
   title: string;
   caption?: string;
@@ -26,6 +28,7 @@ type Post = {
 const emptyActivity: PostActivity = { likes: 0, liked: false, comments: 0 };
 const interactionError = 'Hiện chưa thể cập nhật tương tác. Bạn thử lại nhé.';
 const formatDate = new Intl.DateTimeFormat('vi-VN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const sampleImageColors: Record<string, string | undefined> = discoverImageColors;
 const visibleImageCallbacks = new WeakMap<Element, () => void>();
 let postImageObserver: IntersectionObserver | undefined;
 
@@ -65,9 +68,13 @@ export function CommunityFeed({ feed, imageUrls, signedIn, communityConfigured }
   const memberPosts: Post[] = (feed === 'unavailable' ? [] : feed.posts).map(post => {
     const shoe = shoes.find(shoe => shoe.id === post.shoeId);
     const title = post.shoeId === customShoeId ? 'Thử guốc tự chọn' : `Thử guốc ${shoe?.name}`;
-    return { id: post.id, date: new Date(post.createdAt).toISOString(), shoe, image: `/api/kham-pha/${post.id}`, alt: title, title, published: true, authorName: post.authorName };
+    return {
+      id: post.id, date: new Date(post.createdAt).toISOString(), shoe, image: `/api/kham-pha/${post.id}`,
+      imageColor: post.imageColor, alt: title, title, published: true, authorName: post.authorName,
+    };
   });
-  const visibleSamples = feed === 'unavailable' ? [] : samplePosts.filter(post => !feed.hiddenSampleIds.includes(post.id));
+  const visibleSamples = feed === 'unavailable' ? [] : samplePosts.filter(post => !feed.hiddenSampleIds.includes(post.id))
+    .map(post => ({ ...post, imageColor: sampleImageColors[post.image] }));
   const allPosts: Post[] = [...memberPosts, ...visibleSamples];
   const linkedPostId = allPosts.find(post => post.id === search.get('bai'))?.id;
   const linkedComment = search.get('binh-luan');
@@ -173,7 +180,8 @@ export function CommunityFeed({ feed, imageUrls, signedIn, communityConfigured }
       ) : (
         <div className="feed-gallery">
           {posts.map((post, index) => (
-            <button key={post.id} type="button" className="gallery-tile" aria-label={`${post.title} · ${post.published ? post.authorName ?? 'Thành viên' : 'Gót Mộc'}`} aria-haspopup="dialog" onClick={event => {
+            <button key={post.id} type="button" className="gallery-tile" style={{ backgroundColor: post.imageColor ?? undefined }}
+              aria-label={`${post.title} · ${post.published ? post.authorName ?? 'Thành viên' : 'Gót Mộc'}`} aria-haspopup="dialog" onClick={event => {
               previewTrigger.current = event.currentTarget;
               setPreviewPostId(post.id);
             }}>
@@ -228,6 +236,7 @@ function PostImage({ post, imageUrl, eager, defer = !eager, className }: {
   const image = useRef<HTMLImageElement>(null);
   const [requested, setRequested] = useState(!defer);
   const [useLocalImage, setUseLocalImage] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const shouldLoad = !defer || requested;
   const src = !useLocalImage && imageUrl ? imageUrl : post.image;
 
@@ -235,7 +244,10 @@ function PostImage({ post, imageUrl, eager, defer = !eager, className }: {
     const element = image.current;
     if (!element) return;
     if (shouldLoad) {
-      if (src !== post.image && element.complete && !element.naturalWidth) setUseLocalImage(true);
+      if (element.complete) {
+        if (element.naturalWidth) setLoaded(true);
+        else if (src !== post.image) setUseLocalImage(true);
+      }
       return;
     }
 
@@ -250,7 +262,7 @@ function PostImage({ post, imageUrl, eager, defer = !eager, className }: {
   return (
     <img ref={image} className={className} src={shouldLoad ? src : undefined} alt={post.alt}
       loading={eager ? 'eager' : 'lazy'} decoding="async"
-      fetchPriority={eager ? 'high' : undefined}
+      fetchPriority={eager ? 'high' : undefined} data-loaded={loaded || undefined} onLoad={() => setLoaded(true)}
       onError={shouldLoad && src !== post.image ? () => setUseLocalImage(true) : undefined} />
   );
 }
@@ -310,7 +322,7 @@ function PostCard({ post, imageUrl, eager, imageControls, activity, signedIn, ta
         )}
         {post.shoe ? <a className="post-shoe" href={shoeLink(post.shoe.id)}>{post.shoe.name}</a> : <span>{customShoeName}</span>}
       </header>
-      <div className="post-image-frame">
+      <div className="post-image-frame" style={{ backgroundColor: post.imageColor ?? undefined }}>
         <PostImage post={post} imageUrl={imageUrl} eager={eager} className="post-image" />
         {imageControls}
       </div>

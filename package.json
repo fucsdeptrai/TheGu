@@ -6,6 +6,7 @@
     "dev": "next dev --hostname 127.0.0.1",
     "build": "next build",
     "start": "next start --hostname 127.0.0.1",
+    "discover:colors": "node --env-file-if-exists=.env.local scripts/prepare-discover-colors.mjs",
     "discover:r2:upload": "node --env-file-if-exists=.env.local scripts/upload-discover-r2.mjs",
     "try-on:worker": "node --env-file-if-exists=.env.local scripts/try-on-worker.mjs",
     "typecheck": "tsc --noEmit"

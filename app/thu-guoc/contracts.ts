@@ -51,6 +51,7 @@ export type PublishedTryOnPost = {
   shoeId: TryOnShoeId;
   createdAt: number;
   authorName?: string | null;
+  imageColor?: string | null;
 };
 
 export type ExplorePosts = { posts: PublishedTryOnPost[]; hiddenSampleIds: string[] };

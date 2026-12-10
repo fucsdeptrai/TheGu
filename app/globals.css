@@ -380,7 +380,8 @@ main:has(.feed-page) { padding-top: 0; }
 .post-author time { color: var(--muted); font-size: .875rem; }
 a.post-author:hover strong { text-decoration: underline; }
 .post-shoe { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--wood); font-size: .875rem; font-weight: 600; }
-.post-image { width: 100%; aspect-ratio: 4 / 5; max-height: min(61svh, 39rem); object-fit: contain; background: #f1e8d9; }
+.post-image { width: 100%; aspect-ratio: 4 / 5; max-height: min(61svh, 39rem); object-fit: contain; }
+.post-image[data-loaded] { background: #f1e8d9; }
 .post-body { display: grid; gap: .48rem; padding: .35rem 1rem .85rem; }
 .post-body h3 { font-size: clamp(1.1rem, 2.2vw, 1.32rem); }
 .post-body > p { color: var(--ink); font-size: 1rem; }
@@ -423,7 +424,7 @@ html:has(.post-preview[open], .comments-dialog[open]) { overflow: hidden; }
 .post-preview::backdrop { background: #38231980; }
 .post-preview-toolbar { position: sticky; z-index: 1; top: 0; display: flex; justify-content: flex-end; padding-inline: .5rem; background: var(--surface); }
 .post-preview .post-card { border: 0; }
-.post-image-frame { position: relative; }
+.post-image-frame { position: relative; background: #f1e8d9; }
 
 :is(.post-preview-arrow, .try-on-deck-arrow) {
   position: absolute;

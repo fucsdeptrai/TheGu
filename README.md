@@ -53,6 +53,8 @@ Worker đã kết nối trước đây có thể giữ token trong [bảng kết
 
 ### Ảnh Khám phá qua Cloudflare R2
 
+Khi thay ảnh Khám phá trong repo, chạy `npm run discover:colors` để cập nhật màu chờ. Áp dụng [migration màu ảnh](supabase/migrations/20261210000300_community_image_colors.sql) trước khi triển khai và chạy `npm run discover:colors -- --backfill` với cấu hình Supabase của môi trường tương ứng để bổ sung màu cho bài thành viên đã đăng.
+
 1. Dùng bucket `thegu` cho ảnh công khai. Đặt `DISCOVER_R2_ENDPOINT` theo dạng `https://<account-id>.r2.cloudflarestorage.com` và đặt hai khóa `DISCOVER_R2_ACCESS_KEY_ID`, `DISCOVER_R2_SECRET_ACCESS_KEY` có quyền **Object Read & Write** trên bucket.
 2. Chạy `npm run discover:r2:upload`. Lệnh chỉ tải ảnh bài mẫu Khám phá lên `kham-pha/`, dùng mã nội dung trong URL để cập nhật ảnh mà vẫn giữ được cache CDN. Lệnh từ chối tải lên nếu bucket chứa ảnh Thử guốc. Có thể xem danh sách trước bằng `npm run discover:r2:upload -- --dry-run`.
 3. Xác nhận bucket chỉ chứa tài nguyên công khai, gắn custom domain của bạn rồi đặt `DISCOVER_R2_PUBLIC_URL` là origin HTTPS đó và khởi động lại web. Nếu thiếu cấu hình hoặc CDN trả lỗi, trang dùng ảnh cục bộ. [Cache CDN cho Cloudflare R2](https://developers.cloudflare.com/cache/interaction-cloudflare-products/r2/)
