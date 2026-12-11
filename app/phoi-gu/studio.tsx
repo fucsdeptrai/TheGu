@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Image from 'next/image';
 import { ArrowUpRight, Check, ChevronDown, Sparkles } from 'lucide-react';
 import { shoes, shoeImage, shoeLink, type Shoe } from '../catalog';
@@ -8,6 +8,7 @@ import { ShoePicker } from '../shoe-picker';
 import { TransitionLink } from '../transition-link';
 import { FrontPreview } from './front-preview';
 import { lookKey, type Outfit, type StudioLook } from './look';
+import { StudioMagnifier } from './studio-magnifier';
 import { bodies, pieces, scenes, type Body, type WardrobePhoto } from './wardrobe';
 
 const categories = [
@@ -35,6 +36,7 @@ export function Studio({ initialLook }: { initialLook: StudioLook | null }) {
   const [outfit, setOutfit] = useState<Outfit>(initialLook?.outfit ?? {
     top: pieces.top[1], bottom: pieces.skirt[6],
   });
+  const previewRef = useRef<HTMLElement>(null);
   const selectedPieces = [outfit.top, outfit.bottom].filter(item => item !== null);
 
   function selectPiece(slot: keyof Outfit, item: WardrobePhoto) {
@@ -43,8 +45,9 @@ export function Studio({ initialLook }: { initialLook: StudioLook | null }) {
 
   return (
     <div className="workbench">
-      <section className="studio-preview" aria-label="Xem bản phối">
+      <section ref={previewRef} className="studio-preview" aria-label="Xem bản phối">
         <FrontPreview body={body} scene={scene} outfit={outfit} shoe={selectedShoe} />
+        <StudioMagnifier previewRef={previewRef} />
         <div className="studio-shoe-bar">
           <a className="studio-shoe-link" href={shoeLink(selectedShoe.id)} aria-label={`Xem sản phẩm guốc ${selectedShoe.name}`}>
             <span className="studio-shoe-thumb">

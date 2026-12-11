@@ -3,27 +3,26 @@
 import Link from 'next/link';
 import { Heart, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type PointerEvent } from 'react';
-import { commentLimit, type CommunityAction, type PostActivity, type PostComment, type PostThread } from './community-contracts';
+import { commentLimit, type CommunityAction, type PostComment } from './community-contracts';
 
-export default function CommentsDialog({ id, postId, title, open, signedIn, targetComment, onClose, onActivity }: {
+export default function CommentsDialog({ id, title, open, signedIn, targetComment, comments, pendingAction, onClose, onLoad, onInteract }: {
   id: string;
-  postId: string;
   title: string;
   open: boolean;
   signedIn: boolean;
   targetComment?: string | null;
+  comments: PostComment[] | null;
+  pendingAction?: CommunityAction | null;
   onClose: () => void;
-  onActivity: (activity: PostActivity) => void;
+  onLoad: (signal: AbortSignal) => Promise<void>;
+  onInteract: (action: CommunityAction) => Promise<boolean>;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [draft, setDraft] = useState('');
-  const [comments, setComments] = useState<PostComment[] | null>(null);
   const [replyTo, setReplyTo] = useState<PostComment | null>(null);
   const [loadError, setLoadError] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
   const [submitError, setSubmitError] = useState(false);
-  const [pending, setPending] = useState(false);
   const [highlight, setHighlight] = useState<string | null>(targetComment ?? null);
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -32,8 +31,8 @@ export default function CommentsDialog({ id, postId, title, open, signedIn, targ
   const pendingComment = useRef<Extract<CommunityAction, { type: 'comment' }> | null>(null);
   const swipeStart = useRef<number | null>(null);
   const swiped = useRef(false);
-  const endpoint = `/api/kham-pha/${postId}/tuong-tac`;
-  const reportActivity = useEffectEvent(onActivity);
+  const loadThread = useEffectEvent(onLoad);
+  const pending = Boolean(pendingAction);
 
   useEffect(() => {
     const sheet = dialog.current;
@@ -63,23 +62,11 @@ export default function CommentsDialog({ id, postId, title, open, signedIn, targ
     if (!open) return;
     const controller = new AbortController();
     setLoadError(false);
-    setLoading(true);
-    fetch(endpoint, { signal: controller.signal })
-      .then(async response => {
-        if (!response.ok) throw new Error();
-        const thread: PostThread = await response.json();
-        if (controller.signal.aborted) return;
-        setComments(thread.comments);
-        reportActivity(thread.activity);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setLoadError(true);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
+    loadThread(controller.signal).catch(() => {
+      if (!controller.signal.aborted) setLoadError(true);
+    });
     return () => controller.abort();
-  }, [endpoint, open, reload]);
+  }, [open, reload]);
 
   useEffect(() => {
     if (open && highlight && comments) highlightedComment.current?.scrollIntoView({ block: 'nearest' });
@@ -102,39 +89,32 @@ export default function CommentsDialog({ id, postId, title, open, signedIn, targ
   }
 
   async function interact(action: CommunityAction) {
-    setPending(true);
     setSubmitError(false);
-    try {
-      const response = await fetch(endpoint, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action),
-      });
-      if (!response.ok) throw new Error();
-      const thread: PostThread = await response.json();
-      setComments(thread.comments);
-      onActivity(thread.activity);
-      return true;
-    } catch {
-      setSubmitError(true);
-      return false;
-    } finally {
-      setPending(false);
-    }
+    const saved = await onInteract(action);
+    if (saved) setLoadError(false);
+    else setSubmitError(true);
+    return saved;
   }
 
   async function submitComment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = draft.trim();
-    if (!text || pending || loading || !comments || loadError) return;
+    if (!text || pending) return;
     const parentId = replyTo?.id ?? null;
     if (pendingComment.current?.text !== text || pendingComment.current.parentId !== parentId) {
       pendingComment.current = { type: 'comment', id: crypto.randomUUID(), text, parentId };
     }
     const action = pendingComment.current;
-    if (!await interact(action)) return;
-    pendingComment.current = null;
     setDraft('');
     setReplyTo(null);
     setHighlight(action.id);
+    if (await interact(action)) {
+      pendingComment.current = null;
+    } else {
+      setDraft(draft);
+      setReplyTo(replyTo);
+      setHighlight(highlight);
+    }
   }
 
   const byParent = new Map<string | null, PostComment[]>();
@@ -180,16 +160,17 @@ export default function CommentsDialog({ id, postId, title, open, signedIn, targ
                 ref={highlight === comment.id ? highlightedComment : undefined}>
                 <strong>{comment.author}</strong>
                 {comment.parentId && <span className="comment-reply-label"> trả lời {byId.get(comment.parentId)?.author}</span>}
+                {pendingAction?.type === 'comment' && pendingAction.id === comment.id && <span className="comment-reply-label"> · Đang gửi…</span>}
                 <p>{comment.text}</p>
                 <div className="post-actions comment-actions">
                   {signedIn ? (
                     <>
-                      <button type="button" disabled={pending || loading || loadError} aria-pressed={comment.liked}
+                      <button type="button" disabled={pending} aria-pressed={comment.liked}
                         aria-label={comment.liked ? 'Bỏ thích bình luận' : 'Thích bình luận'}
                         onClick={() => void interact({ type: 'reaction', commentId: comment.id, liked: !comment.liked })}>
                         <Heart size={17} aria-hidden="true" /> <span>{comment.likes}</span>
                       </button>
-                      <button type="button" disabled={pending || loading || loadError} onClick={() => { setReplyTo(comment); input.current?.focus(); }}>Trả lời</button>
+                      <button type="button" disabled={pending} onClick={() => { setReplyTo(comment); input.current?.focus(); }}>Trả lời</button>
                     </>
                   ) : <span><Heart size={17} aria-hidden="true" /> {comment.likes}</span>}
                 </div>
@@ -206,8 +187,8 @@ export default function CommentsDialog({ id, postId, title, open, signedIn, targ
             </div>}
             <form className="comments-form" onSubmit={submitComment}>
               <input ref={input} aria-label={replyTo ? 'Viết trả lời' : 'Viết bình luận'} placeholder={replyTo ? 'Viết trả lời…' : 'Viết bình luận…'}
-                value={draft} maxLength={commentLimit} readOnly={pending} onChange={event => setDraft(event.target.value)} />
-              <button className="button" type="submit" disabled={!draft.trim() || pending || loading || loadError}>Gửi</button>
+                value={draft} maxLength={commentLimit} readOnly={pendingAction?.type === 'comment'} onChange={event => setDraft(event.target.value)} />
+              <button className="button" type="submit" disabled={!draft.trim() || pending}>Gửi</button>
             </form>
           </>
         ) : <div className="comments-form"><Link href="/dang-nhap">Đăng nhập để bình luận và thả tim</Link></div>}

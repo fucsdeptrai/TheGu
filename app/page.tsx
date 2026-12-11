@@ -4,6 +4,7 @@ import { getAuthUser } from './auth/server';
 import { createServiceClient } from './auth/service';
 import { BackToTop } from './back-to-top';
 import { CommunityFeed } from './community-feed';
+import { communityAuthorName } from './community-contracts';
 import { getExploreFeed } from './community-server';
 import { discoverImageUrls } from './discover-images.mjs';
 import { ExploreHero } from './explore-hero';
@@ -15,8 +16,8 @@ export const dynamic = 'force-dynamic';
 
 const imageUrls = discoverImageUrls();
 
-async function ExploreFeed({ feed, signedIn }: { feed: ReturnType<typeof getExploreFeed>; signedIn: boolean }) {
-  return <CommunityFeed feed={await feed} imageUrls={imageUrls} signedIn={signedIn} communityConfigured={Boolean(createServiceClient())} />;
+async function ExploreFeed({ feed, commentAuthor }: { feed: ReturnType<typeof getExploreFeed>; commentAuthor: string | null }) {
+  return <CommunityFeed feed={await feed} imageUrls={imageUrls} commentAuthor={commentAuthor} communityConfigured={Boolean(createServiceClient())} />;
 }
 
 export default async function HomePage() {
@@ -30,7 +31,7 @@ export default async function HomePage() {
         <ExploreHero photoId={photoId} />
         <div id="ban-phoi">
           <Suspense fallback={<FeedSkeleton />}>
-            <ExploreFeed key={user?.id ?? 'guest'} feed={feed} signedIn={Boolean(user)} />
+            <ExploreFeed key={user?.id ?? 'guest'} feed={feed} commentAuthor={user ? communityAuthorName(user.name) : null} />
           </Suspense>
         </div>
       </div>

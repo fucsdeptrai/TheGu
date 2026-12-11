@@ -6,7 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, Grid2X2, Heart, MessageCircle, Rows2, X } from 'lucide-react';
 import { collections, gotMocProfileUrl, samplePosts, shoeLink, shoes, type Shoe } from './catalog';
-import type { CommunityAction, PostActivity, PostThread } from './community-contracts';
+import type { CommunityAction, PostActivity, PostComment, PostThread } from './community-contracts';
 import discoverImageColors from './discover-image-colors.json';
 import { customShoeId, customShoeName, type ExplorePosts } from './thu-guoc/contracts';
 
@@ -25,6 +25,7 @@ type Post = {
   published?: boolean;
   authorName?: string | null;
 };
+type PostSnapshot = { activity: PostActivity; comments?: PostComment[] };
 const emptyActivity: PostActivity = { likes: 0, liked: false, comments: 0 };
 const interactionError = 'Hiện chưa thể cập nhật tương tác. Bạn thử lại nhé.';
 const formatDate = new Intl.DateTimeFormat('vi-VN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -50,18 +51,25 @@ function observePostImage(image: HTMLImageElement, load: () => void) {
   };
 }
 
-export function CommunityFeed({ feed, imageUrls, signedIn, communityConfigured }: {
+function reactionActivity({ likes, liked }: Pick<PostActivity, 'likes' | 'liked'>, nextLiked: boolean) {
+  return { liked: nextLiked, likes: liked === nextLiked ? likes : Math.max(0, likes + (nextLiked ? 1 : -1)) };
+}
+
+export function CommunityFeed({ feed, imageUrls, commentAuthor, communityConfigured }: {
   feed: ExplorePosts | 'unavailable';
   imageUrls: Record<string, string>;
-  signedIn: boolean;
+  commentAuthor: string | null;
   communityConfigured: boolean;
 }) {
   const search = useSearchParams();
   const [filter, setFilter] = useState<Filter>('Tất cả');
   const [view, setView] = useState<'list' | 'grid'>('grid');
   const [previewPostId, setPreviewPostId] = useState<string | null>(null);
-  const [activity, setActivity] = useState<Record<string, PostActivity>>({});
+  const [snapshots, setSnapshots] = useState<Record<string, PostSnapshot>>({});
+  const [pendingActions, setPendingActions] = useState<Record<string, CommunityAction | null>>({});
   const [targetComment, setTargetComment] = useState<string | null>(null);
+  const inFlight = useRef(new Set<string>());
+  const savedWrites = useRef(new Map<string, PostSnapshot>());
   const preview = useRef<HTMLDialogElement>(null);
   const previewTrigger = useRef<HTMLButtonElement>(null);
   const previewDirection = useRef<'previous' | 'next' | null>(null);
@@ -91,8 +99,10 @@ export function CommunityFeed({ feed, imageUrls, signedIn, communityConfigured }
 
     fetch('/api/kham-pha/tuong-tac', { signal: controller.signal })
       .then(response => response.ok ? response.json() : null)
-      .then(summaries => {
-        if (summaries && !controller.signal.aborted) setActivity(current => ({ ...summaries, ...current }));
+      .then((summaries: Record<string, PostActivity> | null) => {
+        if (!summaries || controller.signal.aborted) return;
+        const initial = Object.fromEntries(Object.entries(summaries).map(([id, activity]) => [id, { activity }]));
+        setSnapshots(current => ({ ...initial, ...current }));
       })
       .catch(() => {});
     return () => controller.abort();
@@ -140,7 +150,55 @@ export function CommunityFeed({ feed, imageUrls, signedIn, communityConfigured }
     setPreviewPostId(posts[(selectedIndex + offset + posts.length) % posts.length].id);
   }
 
+  async function loadThread(postId: string, signal: AbortSignal) {
+    const before = savedWrites.current.get(postId);
+    const response = await fetch(`/api/kham-pha/${postId}/tuong-tac`, { signal });
+    if (!response.ok) throw new Error();
+    const thread: PostThread = await response.json();
+    if (signal.aborted) return;
+
+    const after = savedWrites.current.get(postId);
+    // Keep fields confirmed by a write while this read was in flight.
+    const activity = after && after.activity !== before?.activity ? after.activity : thread.activity;
+    const comments = after?.comments && after.comments !== before?.comments ? after.comments : thread.comments;
+    setSnapshots(current => ({ ...current, [postId]: { activity, comments } }));
+  }
+
+  async function interact(postId: string, action: CommunityAction) {
+    if (inFlight.current.has(postId)) return false;
+    inFlight.current.add(postId);
+    setPendingActions(current => ({ ...current, [postId]: action }));
+    try {
+      const response = await fetch(`/api/kham-pha/${postId}/tuong-tac`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action),
+      });
+      if (!response.ok) throw new Error();
+      const result: PostSnapshot = await response.json();
+      savedWrites.current.set(postId, { ...savedWrites.current.get(postId), ...result });
+      setSnapshots(current => ({ ...current, [postId]: { ...current[postId], ...result } }));
+      return true;
+    } catch {
+      return false;
+    } finally {
+      inFlight.current.delete(postId);
+      setPendingActions(current => ({ ...current, [postId]: null }));
+    }
+  }
+
   function renderPost(post: Post, eager: boolean, imageControls?: ReactNode, commentId?: string | null) {
+    const snapshot = snapshots[post.id];
+    const action = pendingActions[post.id];
+    let activity = snapshot?.activity ?? emptyActivity;
+    let comments = snapshot?.comments ?? null;
+    if (action?.type === 'reaction') {
+      if (action.commentId === null) activity = { ...activity, ...reactionActivity(activity, action.liked) };
+      else comments = comments?.map(comment => comment.id === action.commentId
+        ? { ...comment, ...reactionActivity(comment, action.liked) } : comment) ?? null;
+    } else if (action?.type === 'comment' && commentAuthor !== null && !comments?.some(comment => comment.id === action.id)) {
+      activity = { ...activity, comments: activity.comments + 1 };
+      comments = [...(comments ?? []), { id: action.id, parentId: action.parentId, author: commentAuthor, text: action.text, likes: 0, liked: false }];
+    }
+
     return (
       <PostCard
         key={`${post.id}${commentId ? `:${commentId}` : ''}`}
@@ -148,10 +206,13 @@ export function CommunityFeed({ feed, imageUrls, signedIn, communityConfigured }
         imageUrl={imageUrls[post.image]}
         eager={eager}
         imageControls={imageControls}
-        activity={activity[post.id] ?? emptyActivity}
-        signedIn={signedIn}
+        activity={activity}
+        comments={comments}
+        pendingAction={action}
+        signedIn={commentAuthor !== null}
         targetComment={commentId}
-        onActivity={value => setActivity(current => ({ ...current, [post.id]: value }))}
+        onLoadComments={signal => loadThread(post.id, signal)}
+        onInteract={action => interact(post.id, action)}
       />
     );
   }
@@ -267,18 +328,20 @@ function PostImage({ post, imageUrl, eager, defer = !eager, className }: {
   );
 }
 
-function PostCard({ post, imageUrl, eager, imageControls, activity, signedIn, targetComment, onActivity }: {
+function PostCard({ post, imageUrl, eager, imageControls, activity, comments, pendingAction, signedIn, targetComment, onLoadComments, onInteract }: {
   post: Post;
   imageUrl?: string;
   eager: boolean;
   imageControls?: ReactNode;
   activity: PostActivity;
+  comments: PostComment[] | null;
+  pendingAction?: CommunityAction | null;
   signedIn: boolean;
   targetComment?: string | null;
-  onActivity: (activity: PostActivity) => void;
+  onLoadComments: (signal: AbortSignal) => Promise<void>;
+  onInteract: (action: CommunityAction) => Promise<boolean>;
 }) {
   const [commentsState, setCommentsState] = useState<'idle' | 'open' | 'closed'>(targetComment ? 'open' : 'idle');
-  const [reactionPending, setReactionPending] = useState(false);
   const [reactionError, setReactionError] = useState('');
   const commentsId = useId();
   const commentTrigger = useRef<HTMLButtonElement>(null);
@@ -292,21 +355,9 @@ function PostCard({ post, imageUrl, eager, imageControls, activity, signedIn, ta
   }
 
   async function changeReaction() {
-    setReactionPending(true);
     setReactionError('');
-    try {
-      const action: CommunityAction = { type: 'reaction', commentId: null, liked: !activity.liked };
-      const response = await fetch(`/api/kham-pha/${post.id}/tuong-tac`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action),
-      });
-      if (!response.ok) throw new Error();
-      const result: Pick<PostThread, 'activity'> = await response.json();
-      onActivity(result.activity);
-    } catch {
-      setReactionError(interactionError);
-    } finally {
-      setReactionPending(false);
-    }
+    const saved = await onInteract({ type: 'reaction', commentId: null, liked: !activity.liked });
+    if (!saved) setReactionError(interactionError);
   }
 
   return (
@@ -330,7 +381,7 @@ function PostCard({ post, imageUrl, eager, imageControls, activity, signedIn, ta
         <div className="post-actions">
           {signedIn ? (
             <button type="button" aria-label={activity.liked ? 'Bỏ thích bài viết' : 'Thích bài viết'} aria-pressed={activity.liked}
-              disabled={reactionPending} onClick={changeReaction}>
+              disabled={Boolean(pendingAction)} onClick={changeReaction}>
               <Heart size={23} strokeWidth={1.65} aria-hidden="true" /> <span>{activity.likes}</span>
             </button>
           ) : (
@@ -339,20 +390,21 @@ function PostCard({ post, imageUrl, eager, imageControls, activity, signedIn, ta
             </Link>
           )}
           <button ref={commentTrigger} type="button" aria-label={activity.comments ? `${activity.comments} bình luận` : 'Bình luận'}
-            aria-expanded={commentsState === 'open'} aria-controls={commentsState !== 'idle' ? commentsId : undefined} aria-haspopup="dialog" disabled={reactionPending} onClick={openComments}>
+            aria-expanded={commentsState === 'open'} aria-controls={commentsState !== 'idle' ? commentsId : undefined} aria-haspopup="dialog" onClick={openComments}>
             <MessageCircle size={23} strokeWidth={1.65} aria-hidden="true" /> <span>{activity.comments}</span>
           </button>
         </div>
         <h3>{post.title}</h3>
         {post.caption && <p>{post.caption}</p>}
         {reactionError && <p role="status" className="community-error">{reactionError}</p>}
-        <button type="button" className="text-link comments-link" aria-haspopup="dialog" aria-controls={commentsState !== 'idle' ? commentsId : undefined} disabled={reactionPending} onClick={openComments}>
+        <button type="button" className="text-link comments-link" aria-haspopup="dialog" aria-controls={commentsState !== 'idle' ? commentsId : undefined} onClick={openComments}>
           {activity.comments ? `Xem ${activity.comments} bình luận` : 'Viết bình luận đầu tiên'}
         </button>
       </div>
       {commentsState !== 'idle' && (
-        <CommentsDialog id={commentsId} postId={post.id} title={post.title} signedIn={signedIn} targetComment={targetComment}
-          open={commentsState === 'open'} onActivity={onActivity} onClose={() => {
+        <CommentsDialog id={commentsId} title={post.title} signedIn={signedIn} targetComment={targetComment}
+          comments={comments} pendingAction={pendingAction} onLoad={onLoadComments} onInteract={onInteract}
+          open={commentsState === 'open'} onClose={() => {
             setCommentsState('closed');
             (returnFocus.current ?? commentTrigger.current)?.focus({ preventScroll: true });
           }} />
