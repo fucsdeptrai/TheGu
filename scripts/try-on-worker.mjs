@@ -7,19 +7,26 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { shoes, shoeImage } from '../app/catalog.ts';
-import { bytesPerMiB, customShoeId, defaultTryOnSettings, jobIdPattern, outfitReferenceLimit, outfitReferenceType, parseTryOnPriorities, tryOnRequestLimit, validTryOnSettings } from '../app/thu-guoc/contracts.ts';
+import { bytesPerMiB, customShoeId, defaultTryOnSettings, jobIdPattern, outfitReferenceLimit, outfitReferenceType, parseTryOnNote, parseTryOnPriorities, tryOnRequestLimit, validTryOnSettings } from '../app/thu-guoc/contracts.ts';
 import { discardAntigravityConversation, renderAntigravityBatch } from './try-on-antigravity.mjs';
-import { CodexImageError, discardCodexImages, renderTryOn } from './try-on-codex.mjs';
+import { CloudflareImageError, cloudflareTryOnModel, cloudflareTryOnPromptVersion, renderCloudflareTryOn } from './try-on-cloudflare.mjs';
+import { discardCodexImages } from './try-on-codex.mjs';
 import { createTryOnR2 } from './try-on-r2.mjs';
 import { runTryOnRelay } from './try-on-relay.mjs';
 import { tryOnPromptVersion } from './try-on-prompt.mjs';
 
 const token = process.env.TRY_ON_WORKER_TOKEN;
-const provider = process.env.TRY_ON_PROVIDER || 'codex';
+const provider = process.env.TRY_ON_PROVIDER || 'cloudflare';
+const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
+const apiToken = process.env.CLOUDFLARE_API_TOKEN?.trim();
 const codexHome = process.env.TRY_ON_CODEX_HOME;
 if (!token || token.length < 32) throw new Error('Set TRY_ON_WORKER_TOKEN to at least 32 characters.');
-if (provider !== 'codex' && provider !== 'antigravity') throw new Error('Invalid TRY_ON_PROVIDER.');
-if (provider === 'codex' && !codexHome) throw new Error('Set TRY_ON_CODEX_HOME for the Codex worker.');
+if (provider !== 'cloudflare' && provider !== 'antigravity') {
+  throw new Error('Set TRY_ON_PROVIDER to cloudflare or antigravity.');
+}
+if (provider === 'cloudflare' && (!accountId || !apiToken)) {
+  throw new Error('Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN for Workers AI.');
+}
 
 const root = resolve(process.env.TRY_ON_DATA_DIR || join(homedir(), '.the-gu', 'try-on'));
 const jobsDir = join(root, 'jobs');
@@ -34,7 +41,6 @@ const catalog = new Map(shoes.map(shoe => [shoe.id, {
 }]));
 const catalogIds = [...catalog.keys()];
 const maxSelectionLength = catalogIds.join(',').length;
-const codexBin = process.env.TRY_ON_CODEX_BIN || 'codex';
 const agyBin = process.env.TRY_ON_AGY_BIN || 'agy';
 const agyHome = resolve(process.env.TRY_ON_AGY_HOME || homedir());
 const port = positiveSetting('TRY_ON_WORKER_PORT', 3011);
@@ -117,7 +123,6 @@ const nextJob = db.prepare("SELECT id, created_at AS createdAt, priorities, kind
 const setSlot = db.prepare('UPDATE slots SET status = ? WHERE job_id = ? AND shoe_id = ?');
 const readySlot = db.prepare("UPDATE slots SET status = 'ready', r2_status = ? WHERE job_id = ? AND shoe_id = ?");
 const storedSlot = db.prepare("UPDATE slots SET r2_status = 'stored' WHERE job_id = ? AND shoe_id = ?");
-const setThread = db.prepare('UPDATE slots SET thread_id = ? WHERE job_id = ? AND shoe_id = ?');
 const saveAgyConversation = db.prepare('INSERT OR IGNORE INTO antigravity_conversations (job_id, conversation_id) VALUES (?, ?)');
 const agyConversations = db.prepare('SELECT conversation_id AS id FROM antigravity_conversations WHERE job_id = ?');
 const stopSignal = new AbortController();
@@ -196,7 +201,8 @@ async function runQueue() {
     if (!job) return;
 
     const { id, kind } = job;
-    const priorities = parseTryOnPriorities(job.priorities) ?? [];
+    const [priorityIds, note = ''] = (job.priorities ?? '').split('\n');
+    const priorities = parseTryOnPriorities(priorityIds) ?? [];
     const dir = join(jobsDir, id);
     const selectedShoes = slotsByJob.all(id).map(({ shoeId }) => {
       if (kind === 'outfit') return { ...catalog.get(shoeId), reference: join(dir, outfitReferenceFile) };
@@ -230,6 +236,7 @@ async function runQueue() {
           shoes: selectedShoes,
           kind,
           priorities,
+          note,
           signal: AbortSignal.any([stopSignal.signal, AbortSignal.timeout(renderTimeout)]),
           saveConversation: conversationId => saveAgyConversation.run(id, conversationId),
           onRunning: shoeId => setSlot.run('running', id, shoeId),
@@ -249,27 +256,13 @@ async function runQueue() {
         if (stopSignal.signal.aborted) return;
         setSlot.run('running', id, shoe.id);
         const signal = AbortSignal.any([stopSignal.signal, AbortSignal.timeout(renderTimeout)]);
-        const render = {
-          codexBin,
-          codexHome,
-          dir,
-          shoe,
-          kind,
-          priorities,
-          signal,
-          saveThread: threadId => setThread.run(threadId, id, shoe.id),
-        };
         try {
-          try {
-            await renderTryOn(render);
-          } catch (error) {
-            if (signal.aborted || !(error instanceof CodexImageError) || error.message === 'missing thread') throw error;
-            await renderTryOn(render);
-          }
-          onReady(shoe.id);
+          const profile = kind === 'shoe' && shoe.id === 're-play' ? join(publicDir, 'kham-pha', 're-play-net-ve-go.webp') : null;
+          const image = await renderCloudflareTryOn({ accountId, apiToken, dir, shoe, profile, kind, priorities, note, signal });
+          onReady(shoe.id, image);
         } catch (error) {
           setSlot.run('failed', id, shoe.id);
-          const reason = signal.aborted ? 'stopped or timed out' : error instanceof CodexImageError ? error.message : 'worker error';
+          const reason = signal.aborted ? 'stopped or timed out' : error instanceof CloudflareImageError ? error.message : 'worker error';
           console.error(`Thử guốc: ${shoe.id} failed (${reason}).`);
         }
       }
@@ -367,6 +360,7 @@ async function submit(request, response, owner, kind) {
     return sendJson(response, 400, { error: 'invalid_photo' });
   }
   const requestId = form.get('requestId');
+  const regenerate = form.get('regenerate') === '1';
   const portrait = form.get('photo');
   const custom = form.get('shoePhoto');
   const outfit = form.get('outfitPhoto');
@@ -392,11 +386,13 @@ async function submit(request, response, owner, kind) {
   }
   if (custom) shoeIds.push(customShoeId);
   const priorities = parseTryOnPriorities(form.get('priorities'));
-  if (!priorities) return sendJson(response, 400, { error: 'invalid_priorities' });
-  if (kind === 'outfit' && (selection === null || shoeIds.length !== 1 || priorities.length)) {
+  const note = parseTryOnNote(form.get('note'));
+  if (!priorities || note === null) return sendJson(response, 400, { error: 'invalid_priorities' });
+  if (kind === 'outfit' && (selection === null || shoeIds.length !== 1 || priorities.length || note)) {
     return sendJson(response, 400, { error: 'invalid_outfit' });
   }
-  const priorityKey = priorities.join(',');
+  const priorityIds = priorities.join(',');
+  const priorityKey = note ? `${priorityIds}\n${note}` : priorityIds;
 
   const previous = replayRequest(owner, requestId, Date.now());
   if (previous) return sendJson(response, previous.status, previous.body);
@@ -410,10 +406,13 @@ async function submit(request, response, owner, kind) {
   if (custom && !reference) return sendJson(response, 400, { error: 'invalid_shoe_photo' });
   if (outfit && !reference) return sendJson(response, 400, { error: 'invalid_outfit' });
 
-  const photoHash = createHmac('sha256', token).update(`${owner}\0${provider}\0${tryOnPromptVersion}\0`);
+  const promptVersion = provider === 'cloudflare' ? cloudflareTryOnPromptVersion : tryOnPromptVersion;
+  const photoHash = createHmac('sha256', token).update(`${owner}\0${provider}\0${promptVersion}\0`);
+  if (provider === 'cloudflare') photoHash.update(`${cloudflareTryOnModel}\0`);
   if (priorityKey) photoHash.update(`priorities\0${priorityKey}\0`);
   photoHash.update(photo);
   if (reference) photoHash.update(outfit ? '\0outfit-v1\0' : '\0custom\0').update(reference);
+  if (regenerate) photoHash.update(`\0regenerate\0${requestId}`);
   const photoKey = photoHash.digest('hex');
   const known = checkNewJob(owner, requestId, Date.now(), photoKey, shoeIds);
   if (known) return sendJson(response, known.status, known.body);

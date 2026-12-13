@@ -2,13 +2,16 @@
 
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import { Camera, Check, ChevronDown, ClipboardPaste, ImagePlus, Sparkles, Upload } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Camera, Check, ChevronDown, ClipboardPaste, ImagePlus, RotateCcw, Sparkles, Upload, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { shoeLink, type Shoe, type ShoeId } from '../catalog';
 import { FrontPreview } from '../phoi-gu/front-preview';
 import { lookKey, type StudioLook } from '../phoi-gu/look';
 import { ShoeThumbnail } from '../shoe-thumbnail';
-import { bytesPerMiB, customShoeId, customShoeName, defaultTryOnSettings, jobIdPattern, maxPhotoLimitMb, photoFormatLabels, tryOnPriorities, validTryOnSettings, type TryOnJob, type TryOnPriority, type TryOnSettings, type TryOnShoeId } from './contracts';
+import { TransitionLink } from '../transition-link';
+import { bytesPerMiB, customShoeId, customShoeName, defaultTryOnSettings, jobIdPattern, maxPhotoLimitMb, photoFormatLabels, tryOnNoteLimit, tryOnPriorities, validTryOnSettings, type TryOnJob, type TryOnPriority, type TryOnSettings, type TryOnShoeId } from './contracts';
+import { removeJobNotice, saveJobNotice } from './job-notices';
+import { PhotoZoom } from './photo-zoom';
 
 const endpoint = '/api/thu-guoc';
 const unavailableSettings = defaultTryOnSettings(false);
@@ -20,11 +23,11 @@ const ResultsStack = dynamic(() => import('./results-stack'), {
 type PhotoTarget = 'person' | 'shoe';
 type PhotoPreview = { file: File; url: string; loaded: boolean };
 
-function updateJobUrl(jobId: string | null) {
+function jobUrl(jobId: string | null) {
   const url = new URL(window.location.href);
   if (jobId) url.searchParams.set('luot', jobId);
   else url.searchParams.delete('luot');
-  window.history.replaceState(null, '', url);
+  return url.pathname + url.search + url.hash;
 }
 
 function formatNames(formats: string[]) {
@@ -51,12 +54,13 @@ function submitErrorMessage(settings: TryOnSettings, error?: string) {
   }
 }
 
-export function TryOn({ shoes, look, signedIn, canCreate, initialJobId }: {
+export function TryOn({ shoes, look, signedIn, canCreate, initialJobId, noticeScope }: {
   shoes: Shoe[];
   look: StudioLook | null;
   signedIn: boolean;
   canCreate: boolean;
   initialJobId: string | null;
+  noticeScope: string;
 }) {
   const [loadedSettings, setLoadedSettings] = useState<TryOnSettings | null>(null);
   const [jobId, setJobId] = useState(initialJobId);
@@ -64,17 +68,22 @@ export function TryOn({ shoes, look, signedIn, canCreate, initialJobId }: {
   const [statusError, setStatusError] = useState('');
   const [photos, setPhotos] = useState<Record<PhotoTarget, PhotoPreview | null>>({ person: null, shoe: null });
   const [selectedShoes, setSelectedShoes] = useState<ShoeId[]>(() => shoes.map(shoe => shoe.id));
+  const [note, setNote] = useState('');
   const [priorities, setPriorities] = useState<TryOnPriority[]>([]);
+  const [showShoeUpload, setShowShoeUpload] = useState(false);
   const [pasteTarget, setPasteTarget] = useState<PhotoTarget>('person');
   const [busyUpload, setBusyUpload] = useState<PhotoTarget | null>(null);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const photoTitle = useRef<HTMLHeadingElement>(null);
   const requestId = useRef<string | null>(null);
   const submittingRef = useRef(false);
   const settings = loadedSettings ?? unavailableSettings;
   const active = !!jobId && job?.status !== 'done';
   const locked = submitting || active;
-  const hasSelection = Boolean(look) || selectedShoes.length > 0 || photos.shoe !== null;
+  const regenerate = job?.status === 'done' && photos.person !== null;
+  const selectionCount = look ? 1 : selectedShoes.length + Number(photos.shoe !== null);
+  const hasSelection = selectionCount > 0;
   const validPhotos = Object.values(photos).every(photo => !photo || !photoError(photo.file, settings));
   const canGenerate = photos.person?.loaded && (!photos.shoe || photos.shoe.loaded) && validPhotos && hasSelection && !locked && !busyUpload;
 
@@ -105,7 +114,10 @@ export function TryOn({ shoes, look, signedIn, canCreate, initialJobId }: {
       setStatusError(expired ? 'Lượt thử đã hết hạn hoặc không còn mở được.' : 'Hãy đăng nhập lại để xem kết quả.');
       setJob(null);
       setJobId(null);
-      if (expired) updateJobUrl(null);
+      if (expired && jobId) {
+        removeJobNotice(noticeScope, jobId);
+        window.history.replaceState(null, '', jobUrl(null));
+      }
     }
 
     async function poll() {
@@ -123,6 +135,7 @@ export function TryOn({ shoes, look, signedIn, canCreate, initialJobId }: {
         setJob(current);
         setStatusError('');
         if (current.status === 'done') {
+          saveJobNotice(noticeScope, current.id, jobUrl(current.id), current);
           if (current.expiresAt !== null) {
             const serverNow = Date.parse(response.headers.get('Date') ?? '') || Date.now();
             timer = setTimeout(() => clearJob(true), Math.max(0, current.expiresAt - serverNow));
@@ -142,7 +155,7 @@ export function TryOn({ shoes, look, signedIn, canCreate, initialJobId }: {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [jobId]);
+  }, [jobId, noticeScope]);
 
   function changePhoto(target: PhotoTarget, preview: PhotoPreview | null) {
     requestId.current = null;
@@ -156,9 +169,9 @@ export function TryOn({ shoes, look, signedIn, canCreate, initialJobId }: {
     setError('');
   }
 
-  function renderUpload(target: PhotoTarget, label: string) {
+  function renderUpload(target: PhotoTarget, label: string, action?: ReactNode) {
     return (
-      <PhotoCapture label={label} preview={photos[target]} acceptPaste={pasteTarget === target} settings={loadedSettings}
+      <PhotoCapture action={action} label={label} preview={photos[target]} acceptPaste={pasteTarget === target} settings={loadedSettings}
         locked={locked || (busyUpload !== null && busyUpload !== target)}
         onActivate={() => setPasteTarget(target)} onBusy={busy => setBusyUpload(busy ? target : null)}
         onChange={preview => changePhoto(target, preview)}
@@ -188,6 +201,7 @@ export function TryOn({ shoes, look, signedIn, canCreate, initialJobId }: {
       ]);
       const form = new FormData();
       form.set('requestId', requestId.current);
+      if (regenerate) form.set('regenerate', '1');
       form.set('photo', person, 'photo');
       if (look) {
         const { prepareLook } = await import('../phoi-gu/prepare-look');
@@ -198,6 +212,7 @@ export function TryOn({ shoes, look, signedIn, canCreate, initialJobId }: {
         form.set('shoeIds', selectedShoes.join(','));
         if (shoe) form.set('shoePhoto', shoe, 'shoe');
         if (priorities.length) form.set('priorities', priorities.join(','));
+        if (note.trim()) form.set('note', note.trim());
       }
       const response = await fetch(endpoint, { method: 'POST', body: form });
       const data: { id?: string; error?: string } = await response.json().catch(() => response.status === 413 ? { error: 'photo_too_large' } : {});
@@ -205,9 +220,11 @@ export function TryOn({ shoes, look, signedIn, canCreate, initialJobId }: {
         setJob(current => current?.id === data.id ? current : null);
         setJobId(data.id);
         setStatusError('');
-        updateJobUrl(data.id);
+        const href = jobUrl(data.id);
+        window.history.replaceState(null, '', href);
+        saveJobNotice(noticeScope, data.id, href);
         requestId.current = null;
-        if (response.status === 409) setError('Bạn có một lượt đang xử lý. Kết quả của lượt đó sẽ hiện bên dưới.');
+        if (response.status === 409) setError('Bạn có một lượt đang xử lý. Bạn có thể theo dõi lượt đó ở phần kết quả.');
         return;
       }
       if (data.error === 'job_expired') requestId.current = null;
@@ -226,40 +243,37 @@ export function TryOn({ shoes, look, signedIn, canCreate, initialJobId }: {
     return slot ? [{ ...shoe, slot }] : [];
   });
   const ready = results.filter(({ slot }) => slot.status === 'ready');
-  const remaining = results.filter(({ slot }) => slot.status !== 'ready');
+  const failed = results.filter(({ slot }) => slot.status === 'failed');
   const readyCount = ready.length;
   const progress = job?.status === 'done'
-    ? job.error ? submitErrorMessage(settings, job.error) : `Đã hoàn tất ${readyCount}/${job.slots.length} ảnh.`
+    ? job.error ? submitErrorMessage(settings, job.error) : ''
     : job?.status === 'queued'
       ? 'Lượt thử đang chờ xử lý.'
       : job?.status === 'running'
         ? `Đang xử lý · ${readyCount}/${job.slots.length} ảnh đã xong.`
         : jobId || submitting ? 'Đang gửi lượt thử…' : '';
 
-  const actions = (
-    <>
-      {settings.enabled && (
-        <button type="button" className="button try-on-submit" disabled={!canGenerate} onClick={generate}>
-          <Sparkles size={20} aria-hidden="true" /> {submitting ? 'Đang gửi ảnh…' : 'Tạo ảnh'}
-        </button>
-      )}
-      {loadedSettings && !settings.enabled && <p className="panel-note">Tính năng tạo ảnh đang tạm đóng.</p>}
-      {!loadedSettings && <p className="panel-note" role="status">Đang tải cấu hình {look ? 'thử bản phối' : 'thử guốc'}…</p>}
-      {error && <p className="feedback" role="alert">{error}</p>}
-    </>
+  const generateLabel = `${regenerate ? 'Tạo lại' : 'Tạo'} ${selectionCount > 1 ? `${selectionCount} ảnh` : 'ảnh'}`;
+  const generateAction = settings.enabled && (
+    <button type="button" className="button try-on-submit" disabled={!canGenerate} onClick={generate}>
+      {regenerate ? <RotateCcw size={18} aria-hidden="true" /> : <Sparkles size={18} aria-hidden="true" />}
+      {submitting ? 'Đang gửi ảnh…' : generateLabel}
+    </button>
+  );
+  const newPhotoAction = canCreate && settings.enabled && job?.status === 'done' && (
+    <button type="button" className="button" disabled={locked} onClick={() => {
+      photoTitle.current?.focus({ preventScroll: true });
+      photoTitle.current?.scrollIntoView({ block: 'center' });
+    }}>
+      <ImagePlus size={18} aria-hidden="true" />
+      Tạo ảnh khác
+    </button>
   );
 
   return (
-    <div className={look ? 'try-on outfit-try-on' : 'try-on'}>
-      {look && (
-        <section className="outfit-reference" aria-labelledby="outfit-reference-title">
-          <h2 id="outfit-reference-title">Bản phối đã chọn</h2>
-          <FrontPreview {...look} />
-          <p className="panel-note">{[look.outfit.top?.name, look.outfit.bottom?.name, look.shoe.name, look.scene.name].filter(Boolean).join(' · ')}</p>
-        </section>
-      )}
+    <div className="try-on">
       {!canCreate && (
-        <section className="panel">
+        <section className="panel try-on-wide">
           <p className="panel-note">Tính năng tạo ảnh dành cho tài khoản quản trị.</p>
           {!signedIn && (
             <Link className="button try-on-login" href={look ? { pathname: '/dang-nhap', query: { phoi: lookKey(look) } } : '/dang-nhap'}>
@@ -269,14 +283,39 @@ export function TryOn({ shoes, look, signedIn, canCreate, initialJobId }: {
         </section>
       )}
       {canCreate && <section className="panel photo-panel" aria-labelledby="photo-title">
-        <h2 id="photo-title">Ảnh của bạn</h2>
+        <h2 id="photo-title" ref={photoTitle} tabIndex={-1}>Ảnh của bạn</h2>
+        {renderUpload('person', 'Ảnh cá nhân', generateAction)}
         <p className="panel-note">{look
           ? 'Chọn ảnh toàn thân, thấy rõ khuôn mặt. AI sẽ đặt bạn vào khung cảnh với bản phối đã chọn.'
           : 'Dùng ảnh toàn thân của một người, thấy rõ cả hai bàn chân.'}</p>
-        {renderUpload('person', 'Ảnh cá nhân')}
-        {look && actions}
+        {loadedSettings && !settings.enabled && <p className="panel-note">Tính năng tạo ảnh đang tạm đóng.</p>}
+        {!loadedSettings && <p className="panel-note" role="status">Đang tải cấu hình {look ? 'thử bản phối' : 'thử guốc'}…</p>}
+        {error && <p className="feedback" role="alert">{error}</p>}
       </section>}
-      {canCreate && !look && <section className="panel" aria-labelledby="shoe-title">
+      {(canCreate || job || progress || statusError) && (
+        <section className="panel try-on-output" aria-labelledby="try-on-results">
+          <h2 id="try-on-results">{(job ? job.kind === 'outfit' : look) ? 'Kết quả thử bản phối' : 'Kết quả thử guốc'}</h2>
+          {readyCount === 0 && (
+            <div className="try-on-result-empty">
+              {(progress || !statusError) && <p className="panel-note" role="status">{progress || (job?.status === 'done' ? 'Chưa có ảnh kết quả.' : 'Ảnh sẽ xuất hiện ở đây.')}</p>}
+              {statusError && <p className="feedback" role="alert">{statusError}</p>}
+            </div>
+          )}
+          {job && readyCount > 0 && (
+            <ResultsStack key={job.id} action={newPhotoAction} results={ready.map(({ id, name, slot }) => ({
+              id, name, url: `${endpoint}/${job.id}/${id}`, published: slot.published, removed: slot.removed,
+              productUrl: id === customShoeId ? undefined : shoeLink(id),
+            }))} />
+          )}
+          {readyCount > 0 && progress && <p className="panel-note" role="status">{progress}</p>}
+          {readyCount > 0 && statusError && <p className="feedback" role="alert">{statusError}</p>}
+          {failed.length > 0 && (
+            <p className="feedback">Chưa tạo được ảnh cho {failed.map(({ name }) => name).join(', ')}.</p>
+          )}
+          {readyCount === 0 && newPhotoAction}
+        </section>
+      )}
+      {canCreate && !look && <section className="try-on-wide try-on-selection" aria-labelledby="shoe-title">
         <h2 id="shoe-title">Chọn guốc để thử</h2>
         <div className="shoe-picker" role="group" aria-labelledby="shoe-title">
           {shoes.map(shoe => {
@@ -292,9 +331,19 @@ export function TryOn({ shoes, look, signedIn, canCreate, initialJobId }: {
               </button>
             );
           })}
+          <button type="button" className="shoe-option" aria-expanded={showShoeUpload} aria-controls="custom-shoe-upload"
+            disabled={busyUpload === 'shoe'} onClick={() => {
+              setShowShoeUpload(!showShoeUpload);
+              setPasteTarget('person');
+            }}>
+            <span className="shoe-photo custom-shoe-photo">
+              {photos.shoe ? <img src={photos.shoe.url} alt="" /> : <ImagePlus size={24} aria-hidden="true" />}
+            </span>
+            <span>{photos.shoe ? 'Ảnh guốc của bạn' : 'Thêm ảnh guốc'}</span>
+          </button>
         </div>
-        <div className="try-on-photo" role="group" aria-labelledby="custom-shoe-title">
-          <h3 id="custom-shoe-title">Ảnh guốc của bạn <small>(tùy chọn)</small></h3>
+        <div id="custom-shoe-upload" className="panel custom-shoe-upload" hidden={!showShoeUpload} role="group" aria-labelledby="custom-shoe-title">
+          <h3 id="custom-shoe-title">Ảnh guốc của bạn</h3>
           {renderUpload('shoe', 'Ảnh guốc')}
         </div>
         {!hasSelection && <p className="panel-note">Chọn ít nhất một mẫu hoặc thêm ảnh guốc của bạn.</p>}
@@ -318,46 +367,37 @@ export function TryOn({ shoes, look, signedIn, canCreate, initialJobId }: {
                 </label>
               ))}
             </fieldset>
+            <div className="try-on-note">
+              <label htmlFor="try-on-note">Yêu cầu riêng cho phần guốc</label>
+              <textarea id="try-on-note" rows={2} maxLength={tryOnNoteLimit} disabled={locked} value={note}
+                aria-describedby="try-on-note-hint"
+                placeholder="Ví dụ giữ vân gỗ rõ ở đế bên trái"
+                onChange={event => {
+                  requestId.current = null;
+                  setNote(event.currentTarget.value);
+                  setError('');
+                }} />
+              <p id="try-on-note-hint" className="panel-note">Áp dụng cho tất cả mẫu đã chọn. Tối đa {tryOnNoteLimit} ký tự.</p>
+            </div>
           </details>
         )}
-        {actions}
       </section>}
-
-      {(progress || statusError) && (
-        <section className="panel try-on-output" aria-labelledby="try-on-results">
-          <h2 id="try-on-results">{(job ? job.kind === 'outfit' : look) ? 'Kết quả thử bản phối' : 'Kết quả thử guốc'}</h2>
-          {progress && <p className="panel-note" role="status">{progress}</p>}
-          {statusError && <p className="feedback" role="alert">{statusError}</p>}
-          {readyCount > 0 && <p className="panel-note">Ảnh bạn đăng sẽ hiển thị công khai trên Khám phá.</p>}
-          {job && readyCount > 0 && (
-            <ResultsStack key={job.id} results={ready.map(({ id, name, slot }) => ({
-              id, name, url: `${endpoint}/${job.id}/${id}`, published: slot.published, removed: slot.removed,
-              productUrl: id === customShoeId ? undefined : shoeLink(id),
-            }))} />
-          )}
-          {job && remaining.length > 0 && (
-            <ul className="try-on-results">
-              {remaining.map(({ id, name, slot }) => (
-                <li key={id} className="try-on-result">
-                  {id === customShoeId ? <span className="try-on-result-name">{name}</span> : (
-                    <>
-                      <div className="try-on-product"><ShoeThumbnail id={id} alt={`Guốc ${name}`} /></div>
-                      <a className="text-link try-on-product-link" href={shoeLink(id)}>{name}</a>
-                    </>
-                  )}
-                  {slot.status === 'running' && <small className="panel-note">Đang tạo ảnh</small>}
-                  {slot.status === 'failed' && <small className="feedback">Chưa tạo được ảnh</small>}
-                </li>
-              ))}
-            </ul>
-          )}
+      {look && (
+        <section className="outfit-reference try-on-wide" aria-labelledby="outfit-reference-title">
+          <FrontPreview {...look} />
+          <div className="outfit-reference-copy">
+            <h2 id="outfit-reference-title">Bản phối đã chọn</h2>
+            <p className="panel-note">{[look.outfit.top?.name, look.outfit.bottom?.name, look.shoe.name, look.scene.name].filter(Boolean).join(' · ')}</p>
+            <TransitionLink className="text-link outfit-back" href={`/phoi-gu?${new URLSearchParams({ phoi: lookKey(look) })}`}>← Về Phối gu</TransitionLink>
+          </div>
         </section>
       )}
     </div>
   );
 }
 
-function PhotoCapture({ label, preview, locked, acceptPaste, settings: loadedSettings, onActivate, onBusy, onChange, onLoad }: {
+function PhotoCapture({ action, label, preview, locked, acceptPaste, settings: loadedSettings, onActivate, onBusy, onChange, onLoad }: {
+  action?: ReactNode;
   label: string;
   preview: PhotoPreview | null;
   locked: boolean;
@@ -524,25 +564,32 @@ function PhotoCapture({ label, preview, locked, acceptPaste, settings: loadedSet
       }} />
       {camera === 'closed' ? (
         <div className={preview ? 'try-on-photo' : 'upload-area'}>
-          {preview ? (
+          {preview && (
             <div className="uploaded-preview">
               <img key={preview.url} src={preview.url} alt={`${label} đã chọn`} decoding="async" onLoad={() => onLoad(preview.url)} onError={() => {
                 onChange(null);
                 setCameraError(submitErrorMessage(settings, 'invalid_photo'));
               }} />
+              {preview.loaded && <PhotoZoom key={preview.url} src={preview.url} alt={`${label} đã chọn`} />}
             </div>
-          ) : <ImagePlus size={36} strokeWidth={1.3} aria-hidden="true" />}
+          )}
           <div className="panel-actions try-on-photo-actions">
             <button type="button" className="button button-secondary" disabled={disabled} onClick={() => { setCameraError(''); fileInput.current?.click(); }}>
               <Upload size={16} aria-hidden="true" /> {preview ? 'Đổi ảnh' : 'Chọn ảnh từ thiết bị'}
             </button>
-            <button type="button" className="button button-secondary" disabled={disabled} onClick={openCamera}>
-              <Camera size={16} aria-hidden="true" /> {preview ? 'Chụp lại' : 'Chụp ảnh'}
+            <button type="button" className="button button-secondary try-on-icon-action" disabled={disabled}
+              onClick={openCamera} aria-label="Chụp ảnh" title="Chụp ảnh">
+              <Camera size={16} aria-hidden="true" />
             </button>
-            <button type="button" className="button button-secondary" disabled={disabled} onClick={pastePhoto}>
-              <ClipboardPaste size={16} aria-hidden="true" /> Dán ảnh
+            <button type="button" className="button button-secondary try-on-icon-action" disabled={disabled}
+              onClick={pastePhoto} aria-label="Dán ảnh" title="Dán ảnh">
+              <ClipboardPaste size={16} aria-hidden="true" />
             </button>
-            {preview && <button type="button" className="text-link" disabled={disabled} onClick={() => { setCameraError(''); onChange(null); }}>Bỏ ảnh</button>}
+            {preview && <button type="button" className="button button-secondary try-on-icon-action" disabled={disabled}
+              aria-label="Bỏ ảnh" title="Bỏ ảnh" onClick={() => { setCameraError(''); onChange(null); }}>
+              <X size={16} aria-hidden="true" />
+            </button>}
+            {action}
           </div>
           {!preview && <p className="panel-note upload-note">
             {formatNames(settings.formats)}{loadedSettings && `, tối đa ${settings.photoLimitMb} MB`}.

@@ -1,8 +1,9 @@
 'use client';
 
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { TransitionLink } from '../transition-link';
+import { PhotoZoom } from './photo-zoom';
 import type { TryOnShoeId } from './contracts';
 
 type Result = {
@@ -15,7 +16,7 @@ type Result = {
 };
 type PublishState = 'pending' | 'published' | 'removed' | 'failed';
 
-export default function ResultsStack({ results }: { results: Result[] }) {
+export default function ResultsStack({ results, action }: { results: Result[]; action?: ReactNode }) {
   const [selected, setSelected] = useState(results[0]?.id);
   const [errors, setErrors] = useState<Partial<Record<TryOnShoeId, number>>>({});
   const [publishing, setPublishing] = useState<Partial<Record<TryOnShoeId, PublishState>>>({});
@@ -68,8 +69,9 @@ export default function ResultsStack({ results }: { results: Result[] }) {
             </button>
           </>
         ) : (
-          <a className="try-on-deck-face" href={imageUrl} target="_blank" rel="noreferrer" aria-label="Mở ảnh lớn">{preview}</a>
+          <div className="try-on-deck-face">{preview}</div>
         )}
+        {attempts < 2 && <PhotoZoom key={imageUrl} src={imageUrl} alt={`Ảnh thử ${result.name}`} />}
       </div>
       <div className="try-on-deck-caption" aria-live="polite">
         {result.productUrl
@@ -78,7 +80,6 @@ export default function ResultsStack({ results }: { results: Result[] }) {
         {more && <span className="panel-note">{index + 1}/{results.length}</span>}
       </div>
       <div className="panel-actions try-on-deck-actions">
-        {more && <a className="text-link" href={imageUrl} target="_blank" rel="noreferrer">Mở ảnh lớn</a>}
         {result.removed || publishState === 'removed' ? (
           <span className="panel-note" role="status">Bài đã được gỡ khỏi Khám phá.</span>
         ) : result.published || publishState === 'published' ? (
@@ -88,6 +89,7 @@ export default function ResultsStack({ results }: { results: Result[] }) {
             {publishState === 'pending' ? 'Đang đăng…' : 'Đăng lên Khám phá'}
           </button>
         )}
+        {action}
       </div>
       {publishState === 'failed' && <p className="feedback" role="alert">Chưa đăng được. Hãy thử lại khi ảnh còn hạn.</p>}
     </div>

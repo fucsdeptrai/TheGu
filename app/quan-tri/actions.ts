@@ -5,34 +5,35 @@ import { getAdminUser } from '../auth/admin';
 import { samplePosts } from '../catalog';
 import { hideExplorePost } from '../community-server';
 import { jobIdPattern, maxPhotoLimitMb, validTryOnSettings } from '../thu-guoc/contracts';
-import { saveHostedTryOnSettings, useHostedTryOn } from '../thu-guoc/hosted';
-import { getTryOnSettings, tryOnWorker } from '../thu-guoc/server';
-import { editableWorkerOrigin, getWorkerConnection, storeWorkerConnection, validWorkerToken } from '../thu-guoc/worker-connection';
+import { isCloudflareModel } from '../thu-guoc/cloudflare-models';
+import { saveHostedCloudflareConfig, saveHostedTryOnSettings, useHostedTryOn } from '../thu-guoc/hosted';
+import { tryOnWorker } from '../thu-guoc/server';
 
 export type AdminFeedback = { error?: string; success?: string };
 
-export async function saveWorkerConnection(_previous: AdminFeedback, form: FormData): Promise<AdminFeedback> {
+export async function saveCloudflareConfig(_previous: AdminFeedback, form: FormData): Promise<AdminFeedback> {
   if (!await getAdminUser()) return { error: 'Phiên quản trị không hợp lệ. Hãy đăng nhập lại bằng Google.' };
-  const url = form.get('origin');
-  const origin = typeof url === 'string' ? editableWorkerOrigin(url.trim()) : null;
-  if (!origin) return { error: 'Nhập URL gốc HTTPS của Cloudflare Quick Tunnel hoặc tên miền worker đã được cấp phép.' };
-
-  const { connection, storage } = await getWorkerConnection();
-  if (storage !== 'ready') return { error: 'Chưa kết nối được nơi lưu cấu hình Supabase.' };
-  const input = form.get('token');
-  const value = typeof input === 'string' ? input.trim() : '';
-  const token = value || (origin === connection?.origin ? connection.token : '');
-  if (!validWorkerToken(token)) return { error: 'Nhập token của worker, từ 32 đến 256 ký tự và không có khoảng trắng.' };
-  const candidate = { origin, token };
-  if (!await getTryOnSettings(candidate)) {
-    return { error: 'Worker chưa phản hồi đúng. Hãy kiểm tra URL, token và phiên bản worker rồi thử lại.' };
+  const account = String(form.get('account') ?? '').trim().toLowerCase();
+  const token = String(form.get('token') ?? '').trim();
+  const model = form.get('model');
+  if (!/^[a-f0-9]{32}$/.test(account)) return { error: 'Account ID Cloudflare gồm 32 ký tự hexadecimal.' };
+  if (!isCloudflareModel(model)) return { error: 'Chọn FLUX.2 Klein 4B hoặc 9B.' };
+  if (token && !/^[A-Za-z0-9_-]{20,256}$/.test(token)) {
+    return { error: 'API key Cloudflare không đúng định dạng.' };
   }
-  if (!await storeWorkerConnection(candidate)) return { error: 'Chưa lưu được kết nối vào Supabase. Hãy thử lại.' };
-
+  if (token) {
+    const url = `https://api.cloudflare.com/client/v4/accounts/${account}/ai/models/search?search=flux-2-klein`;
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', signal: AbortSignal.timeout(8_000),
+    }).catch(() => null);
+    if (!response?.ok) return { error: 'Cloudflare chưa xác nhận quyền Workers AI. Hãy kiểm tra Account ID và API key.' };
+    await response.body?.cancel();
+  }
+  if (!await saveHostedCloudflareConfig(account, model, token || null)) {
+    return { error: token ? 'Chưa lưu được cấu hình Cloudflare. Hãy thử lại.' : 'Nhập API key khi cấu hình lần đầu hoặc đổi Account ID.' };
+  }
   revalidatePath('/quan-tri');
-  revalidatePath('/thu-guoc');
-  revalidatePath('/');
-  return { success: 'Đã kiểm tra và lưu kết nối worker.' };
+  return { success: 'Đã lưu cấu hình Cloudflare.' };
 }
 
 export async function saveTryOnSettings(_previous: AdminFeedback, form: FormData): Promise<AdminFeedback> {

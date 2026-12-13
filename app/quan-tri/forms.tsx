@@ -3,31 +3,39 @@
 import { useActionState, useState } from 'react';
 import { Save, Trash2 } from 'lucide-react';
 import { maxPhotoLimitMb, photoFormatLabels, type TryOnSettings } from '../thu-guoc/contracts';
-import { deleteExplorePost, saveTryOnSettings, saveWorkerConnection } from './actions';
+import { cloudflareModels, type CloudflareModel } from '../thu-guoc/cloudflare-models';
+import { deleteExplorePost, saveCloudflareConfig, saveTryOnSettings } from './actions';
 import styles from './admin.module.css';
 
-export function WorkerConnectionForm({ origin, canSave }: { origin: string; canSave: boolean }) {
-  const [state, action, pending] = useActionState(saveWorkerConnection, {});
-  const [url, setUrl] = useState(origin);
+export function CloudflareForm({ account, model }: { account: string; model: CloudflareModel | null }) {
+  const [state, action, pending] = useActionState(saveCloudflareConfig, {});
+  const [inputAccount, setInputAccount] = useState(account);
+  const [selectedModel, setSelectedModel] = useState(model ?? '9b');
 
   return (
     <form className={styles.settingsForm} action={action}>
       <fieldset className={styles.fields} disabled={pending}>
         <label className={styles.connectionField}>
-          <span>URL worker</span>
-          <input type="url" name="origin" required maxLength={300} value={url} placeholder="https://…trycloudflare.com"
-            autoComplete="off" spellCheck={false} onChange={event => setUrl(event.target.value)} />
+          <span>Cloudflare Account ID</span>
+          <input name="account" required minLength={32} maxLength={32} value={inputAccount} autoComplete="off"
+            spellCheck={false} onChange={event => setInputAccount(event.target.value)} />
         </label>
         <label className={styles.connectionField}>
-          <span>Token worker</span>
-          <input type="password" name="token" autoComplete="new-password" minLength={32} maxLength={256}
-            required={!origin || url.trim().replace(/\/$/, '') !== origin} aria-describedby="worker-token-help" />
+          <span>API key Cloudflare</span>
+          <input type="password" name="token" autoComplete="new-password" minLength={20} maxLength={256}
+            required={!model || inputAccount.trim().toLowerCase() !== account} aria-describedby="cloudflare-key-help" />
         </label>
-        <p id="worker-token-help" className="panel-note">Dùng token đang đặt trên máy chạy worker. Khi giữ nguyên URL, có thể để trống để dùng token đã lưu.</p>
+        <p id="cloudflare-key-help" className="panel-note">Dùng API token có quyền Workers AI. Bạn có thể để trống khi chỉ đổi model.</p>
+        <label className={styles.connectionField}>
+          <span>Model tạo ảnh</span>
+          <select name="model" value={selectedModel} onChange={event => setSelectedModel(event.target.value as CloudflareModel)}>
+            {Object.entries(cloudflareModels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
       </fieldset>
       <div className="panel-actions">
-        <button className="button" disabled={pending || !canSave}>
-          <Save size={17} aria-hidden="true" /> {pending ? 'Đang kiểm tra…' : 'Kiểm tra và lưu'}
+        <button className="button" disabled={pending}>
+          <Save size={17} aria-hidden="true" /> {pending ? 'Đang lưu…' : 'Lưu cấu hình Cloudflare'}
         </button>
         {state.success && <p className="panel-note" role="status">{state.success}</p>}
       </div>

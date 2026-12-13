@@ -41,8 +41,10 @@ export async function runTryOnRelay({ appUrl, port, token, signal }) {
 
     const form = new FormData();
     form.set('requestId', job.requestId);
+    if (job.fields.regenerate === true) form.set('regenerate', '1');
     if (typeof job.fields.shoeIds === 'string') form.set('shoeIds', job.fields.shoeIds);
     if (job.fields.priorities) form.set('priorities', job.fields.priorities);
+    if (typeof job.fields.note === 'string' && job.fields.note) form.set('note', job.fields.note);
     const files = await Promise.all(job.inputs.map(async input => {
       const response = await cloud({ ...keys, input });
       if (!response.ok) throw new Error('Cloud input could not be loaded.');

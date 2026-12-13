@@ -7,10 +7,10 @@ import { getAdminUser } from '../auth/admin';
 import { samplePosts, shoes } from '../catalog';
 import { getExploreFeed } from '../community-server';
 import { customShoeId } from '../thu-guoc/contracts';
-import { hostedTryOnSettings, useHostedTryOn } from '../thu-guoc/hosted';
+import { hostedCloudflareConfig, hostedTryOnSettings, useHostedTryOn } from '../thu-guoc/hosted';
 import { getTryOnSettings } from '../thu-guoc/server';
 import { getWorkerConnection } from '../thu-guoc/worker-connection';
-import { DeletePostForm, SettingsForm, WorkerConnectionForm } from './forms';
+import { CloudflareForm, DeletePostForm, SettingsForm } from './forms';
 import styles from './admin.module.css';
 
 export const metadata: Metadata = { title: 'Quản trị', robots: { index: false, follow: false } };
@@ -18,37 +18,23 @@ export const dynamic = 'force-dynamic';
 
 const dateFormat = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium' });
 
-async function WorkerSettings() {
+async function TryOnConfiguration() {
   if (useHostedTryOn()) {
-    const hosted = await hostedTryOnSettings();
+    const [hosted, cloudflare] = await Promise.all([hostedTryOnSettings(), hostedCloudflareConfig()]);
     return (
       <>
-        <p className={styles.connection} data-connected={Boolean(hosted?.online)} role="status">
-          {hosted?.online ? 'Worker đã kết nối' : 'Worker đang ngoại tuyến'}
-        </p>
+        {cloudflare ? (
+          <div className={styles.connectionDetails}>
+            <CloudflareForm account={cloudflare.account} model={cloudflare.model} />
+          </div>
+        ) : <p className="panel-note">Chưa tải được cấu hình Cloudflare.</p>}
         {hosted ? <SettingsForm settings={hosted.settings} /> : <p className="panel-note">Chưa tải được cấu hình Thử guốc.</p>}
       </>
     );
   }
-  const { connection, storage } = await getWorkerConnection();
+  const { connection } = await getWorkerConnection();
   const settings = await getTryOnSettings(connection);
-  return (
-    <>
-      <p className={styles.connection} data-connected={Boolean(settings)} role="status">
-        {settings ? 'Worker đã kết nối' : connection ? 'Chưa kết nối được worker' : 'Worker chưa được cấu hình'}
-      </p>
-      <details className={styles.connectionDetails} open={!settings}>
-        <summary>Sửa kết nối worker</summary>
-        <WorkerConnectionForm origin={connection?.origin.startsWith('https:') ? connection.origin : ''}
-          canSave={storage === 'ready'} />
-        {storage !== 'ready' && <p className="panel-note">
-          {storage === 'unconfigured' ? 'Đặt SUPABASE_SECRET_KEY trên Vercel để bật lưu cấu hình tại đây.' :
-            'Chưa đọc được nơi lưu cấu hình. Kiểm tra bảng try_on_worker_connection và khóa máy chủ Supabase.'}
-        </p>}
-      </details>
-      {settings && <SettingsForm settings={settings} />}
-    </>
-  );
+  return settings ? <SettingsForm settings={settings} /> : <p className="panel-note">Chưa tải được cấu hình Thử guốc.</p>;
 }
 
 export default async function AdminPage() {
@@ -80,8 +66,8 @@ export default async function AdminPage() {
       <div className={styles.sections}>
         <section className="panel" aria-labelledby="admin-settings">
           <h2 id="admin-settings" className={styles.sectionTitle}><Settings2 size={21} aria-hidden="true" /> Thử guốc AI</h2>
-          <Suspense fallback={<p className="panel-note" role="status">Đang kiểm tra kết nối worker…</p>}>
-            <WorkerSettings />
+          <Suspense fallback={<p className="panel-note" role="status">Đang tải cấu hình Thử guốc…</p>}>
+            <TryOnConfiguration />
           </Suspense>
         </section>
         <section className="panel" aria-labelledby="admin-posts">

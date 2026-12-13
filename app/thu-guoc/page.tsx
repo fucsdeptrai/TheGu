@@ -3,9 +3,8 @@ import { getAdminUser, isAdminEmail } from '../auth/admin';
 import { getAuthUser } from '../auth/server';
 import { shoes } from '../catalog';
 import { lookKey, parseLook } from '../phoi-gu/look';
-import { TransitionLink } from '../transition-link';
 import { jobIdPattern } from './contracts';
-import { tryOnLocalMode } from './server';
+import { tryOnLocalOwner } from './server';
 import { TryOn } from './try-on';
 
 type PageProps = {
@@ -18,11 +17,11 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
 
 export default async function TryOnPage({ searchParams }: PageProps) {
   const [{ mau, luot, phoi }, user, local] = await Promise.all([
-    searchParams, getAuthUser(), tryOnLocalMode(),
+    searchParams, getAuthUser(), tryOnLocalOwner(),
   ]);
   const preferred = shoes.find(shoe => shoe.id === mau);
   const orderedShoes = preferred ? [preferred, ...shoes.filter(shoe => shoe.id !== preferred.id)] : [...shoes];
-  const canCreate = isAdminEmail(user?.email) && Boolean(await getAdminUser());
+  const canCreate = Boolean(local) || (isAdminEmail(user?.email) && Boolean(await getAdminUser()));
   const initialJobId = (user || local) && typeof luot === 'string' && jobIdPattern.test(luot) ? luot : null;
   const look = parseLook(phoi);
   const key = look ? lookKey(look) : null;
@@ -30,10 +29,9 @@ export default async function TryOnPage({ searchParams }: PageProps) {
   return (
     <div className={look ? 'wrap subpage try-on-page outfit-try-on-page' : 'wrap subpage try-on-page'}>
       <header className="page-heading">
-        {key && <TransitionLink className="text-link outfit-back" href={`/phoi-gu?${new URLSearchParams({ phoi: key })}`}>← Về Phối gu</TransitionLink>}
         <h1>{look ? 'Thử bản phối trên ảnh' : 'Thử guốc AI'}</h1>
       </header>
-      <TryOn key={key ?? 'shoe'} shoes={orderedShoes} look={look} signedIn={Boolean(user)} canCreate={canCreate} initialJobId={initialJobId} />
+      <TryOn key={`${key ?? 'shoe'}:${initialJobId ?? ''}`} noticeScope={user?.id ?? 'guest'} shoes={orderedShoes} look={look} signedIn={Boolean(user)} canCreate={canCreate} initialJobId={initialJobId} />
     </div>
   );
 }

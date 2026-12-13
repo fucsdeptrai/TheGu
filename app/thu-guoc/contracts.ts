@@ -31,18 +31,26 @@ export type TryOnShoeId = ShoeId | typeof customShoeId;
 export const customShoeName = 'Guốc của bạn';
 
 export const tryOnPriorities = [
-  { id: 'details', label: 'Giữ rõ chi tiết quai và đế guốc' },
-  { id: 'fit', label: 'Chỉnh guốc ôm chân theo dáng đứng' },
-  { id: 'shadows', label: 'Làm bóng dưới đế tự nhiên' },
+  { id: 'color', label: 'Giữ đúng màu quai và vân gỗ' },
+  { id: 'profile', label: 'Giữ đúng độ dày và dáng đế' },
+  { id: 'fit', label: 'Căn quai và đế theo góc từng bàn chân' },
 ] as const;
 
 export type TryOnPriority = (typeof tryOnPriorities)[number]['id'];
 
-export function parseTryOnPriorities(value: unknown): TryOnPriority[] | null {
+export const tryOnNoteLimit = 300;
+
+export function parseTryOnNote(value: unknown): string | null {
+  if (value === null) return '';
+  if (typeof value !== 'string' || value.length > tryOnNoteLimit || value.includes('\0')) return null;
+  return value.trim().replace(/\s+/gu, ' ');
+}
+
+export function parseTryOnPriorities(value: unknown): string[] | null {
   if (value === null || value === '') return [];
   if (typeof value !== 'string') return null;
   const requested = value.split(',');
-  const priorities = tryOnPriorities.map(({ id }) => id).filter(id => requested.includes(id));
+  const priorities = ['details', 'fit', 'shadows', 'color', 'profile'].filter(id => requested.includes(id));
   return requested.length === priorities.length ? priorities : null;
 }
 

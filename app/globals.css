@@ -776,27 +776,43 @@ html:has(.post-preview[open], .comments-dialog[open]) { overflow: hidden; }
 }
 
 .uploaded-preview { height: clamp(15rem, 56svh, 30rem); background: var(--cream); }
-.uploaded-preview img, .uploaded-preview video { width: 100%; height: 100%; object-fit: contain; }
+.uploaded-preview > img, .uploaded-preview > video { width: 100%; height: 100%; object-fit: contain; }
 .feedback { color: #8e301f; }
-.try-on-page { max-width: 48rem; }
+.try-on-page { max-width: 64rem; }
+.try-on-page .page-heading { margin-bottom: 1rem; }
 .try-on-page .page-heading h1 { font-size: clamp(1.75rem, 3vw, 2.25rem); line-height: 1.25; letter-spacing: -.01em; }
-.try-on { display: grid; gap: 1rem; }
-.outfit-try-on-page { max-width: 64rem; }
-.outfit-back { display: inline-flex; align-items: center; min-height: 2.75rem; margin-bottom: .25rem; }
-.outfit-try-on { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: start; }
-.outfit-reference { display: grid; gap: .6rem; padding: clamp(.85rem, 2vw, 1.25rem); border-radius: .85rem; background: var(--studio-dark); color: var(--studio-light); }
-.outfit-reference h2 { font-size: 1.25rem; }
+.try-on {
+  --try-on-frame-height: clamp(12rem, 34svh, 19rem);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: .85rem;
+}
+.try-on-wide { grid-column: 1 / -1; }
+.try-on .panel { gap: .65rem; padding: clamp(.75rem, 1.7vw, 1rem); }
+.try-on-selection { display: grid; gap: .55rem; }
+.try-on > :is(.photo-panel, .try-on-output) { align-self: stretch; align-content: start; }
+.try-on-output { grid-column: 1 / -1; }
+.photo-panel + .try-on-output { grid-column: 2; }
+.try-on-output > .button { justify-self: start; }
+.outfit-reference {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  align-items: center;
+  gap: .85rem;
+  padding: .65rem;
+  border-radius: .65rem;
+  background: var(--studio-dark);
+  color: var(--studio-light);
+}
+.outfit-reference-copy { display: grid; gap: .25rem; }
+.outfit-reference h2 { font-size: 1.15rem; }
 .outfit-reference .panel-note { color: inherit; }
+.outfit-back { display: inline-flex; align-items: center; justify-self: start; min-height: 2.75rem; color: inherit; }
 .outfit-reference .studio-stage { height: auto; aspect-ratio: 4 / 5; border-radius: .4rem; }
 .outfit-reference .studio-model { inset-block: 1.8%; }
-.outfit-try-on .try-on-output { grid-column: 1 / -1; }
-@media (max-width: 640px) {
-  .outfit-try-on { grid-template-columns: minmax(0, 1fr); }
-  .outfit-reference .studio-stage { max-height: 44svh; justify-self: center; width: min(100%, 35.2svh); }
-}
-.try-on .panel h2 { font-size: clamp(1.25rem, 2vw, 1.5rem); line-height: 1.3; letter-spacing: normal; }
+.try-on .panel h2, .try-on-selection h2 { font-size: clamp(1.2rem, 2vw, 1.4rem); line-height: 1.3; letter-spacing: normal; }
 .try-on h3 { font: 600 .95rem/1.5 var(--font-sans); }
-.try-on h3 small { font: inherit; font-weight: 400; opacity: .7; }
 .try-on .panel-note { font: 400 .875rem/1.5 var(--font-sans); }
 .try-on .upload-note { font-size: .8125rem; }
 .try-on .button, .try-on .shoe-option, .try-on .text-link {
@@ -806,10 +822,45 @@ html:has(.post-preview[open], .comments-dialog[open]) { overflow: hidden; }
   letter-spacing: .01em;
 }
 .try-on .shoe-option, .try-on .try-on-product-link, .try-on-result-name { font-weight: 600; }
-.try-on .shoe-picker { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.try-on .shoe-photo img { height: clamp(3rem, 12vw, 4.25rem); aspect-ratio: auto; object-fit: contain; }
+.try-on .shoe-picker { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.try-on .shoe-photo { height: clamp(3rem, 12vw, 4.25rem); }
+.try-on .shoe-photo img { width: 100%; height: 100%; aspect-ratio: auto; object-fit: contain; }
+.try-on .shoe-option { align-content: start; overflow-wrap: anywhere; }
+.custom-shoe-photo { display: grid; place-items: center; }
+.try-on .shoe-option[aria-expanded='true'] { border-color: var(--terra); }
 .try-on-photo { display: grid; gap: .65rem; }
+.try-on .upload-area, .try-on-result-empty { min-height: var(--try-on-frame-height); border-radius: .45rem; }
+.try-on .upload-area { gap: .35rem; padding: .65rem; }
+.try-on .uploaded-preview { position: relative; height: var(--try-on-frame-height); border-radius: .45rem; overflow: hidden; }
+.custom-shoe-upload .try-on-photo .upload-area { min-height: 0; }
+.try-on-result-empty { display: grid; align-content: center; gap: .35rem; padding: .65rem; background: var(--cream); text-align: center; }
+.try-on-photo-actions { gap: .45rem; }
+.try-on-photo-actions .button, .try-on-deck-actions .button { padding-inline: .65rem; }
+.try-on-photo-actions .try-on-icon-action, .try-on .try-on-zoom { width: 2.8rem; padding: 0; }
 .upload-area .try-on-photo-actions { justify-content: center; }
+.try-on-zoom { position: absolute; z-index: 2; inset: .4rem .4rem auto auto; }
+.try-on-zoom[aria-haspopup='dialog'] {
+  border-color: color-mix(in srgb, var(--wood) 16%, transparent);
+  color: color-mix(in srgb, var(--wood) 75%, var(--surface));
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+}
+.try-on-zoom[aria-haspopup='dialog']:is(:hover, :focus-visible) {
+  border-color: var(--line);
+  color: var(--wood);
+  background: var(--surface);
+}
+.try-on-lightbox .try-on-zoom { background: var(--surface); }
+.try-on-lightbox {
+  max-width: calc(100% - 1rem);
+  max-height: calc(100% - 1rem);
+  padding: 0;
+  border: 0;
+  border-radius: .65rem;
+  background: var(--wood);
+}
+.try-on-lightbox::backdrop { background: rgb(28 21 16 / .82); }
+.try-on-lightbox-content { position: relative; }
+.try-on-lightbox-content img { width: auto; height: auto; max-height: calc(100dvh - 1rem); object-fit: contain; }
 .try-on-advanced { border-block: 1px solid var(--line); }
 .try-on-advanced summary {
   display: flex;
@@ -837,18 +888,22 @@ html:has(.post-preview[open], .comments-dialog[open]) { overflow: hidden; }
   cursor: pointer;
   font-size: .875rem;
 }
+.try-on-note { display: grid; gap: .35rem; padding: 0 .25rem .75rem; }
+.try-on-advanced .try-on-note label { min-height: auto; }
+.try-on-note textarea {
+  width: 100%;
+  resize: vertical;
+  padding: .65rem;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  background: transparent;
+  color: inherit;
+}
 .try-on-advanced input { flex: none; width: 1rem; height: 1rem; margin: 0; accent-color: var(--wood); }
-.try-on-submit { min-height: 3.5rem; }
 .try-on-login { justify-self: start; }
-.try-on-results { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.5rem), 1fr)); gap: .65rem; margin: 0; padding: 0; list-style: none; }
-.try-on-result { display: grid; align-content: start; gap: .35rem; min-width: 0; padding: .45rem; border: 1px solid var(--line); border-radius: .625rem; }
-.try-on-product { display: block; overflow: hidden; border-radius: .35rem; background: var(--cream); }
-.try-on-product img { width: 100%; height: 8rem; object-fit: contain; }
-.try-on-product-link { padding-inline: .15rem; font-size: .875rem; }
-
-.try-on-deck { display: grid; justify-items: center; gap: .65rem; padding: .5rem .5rem 0; }
-.try-on-deck-cards { position: relative; isolation: isolate; width: min(100% - 1.25rem, 16rem); }
-.try-on-deck-placeholder { width: min(100% - 1.25rem, 16rem); aspect-ratio: 3 / 4; justify-self: center; border-radius: .65rem; background: var(--cream); }
+.try-on-deck { display: grid; justify-items: center; gap: .65rem; padding-inline: .5rem; }
+.try-on-deck-cards { position: relative; isolation: isolate; width: min(100% - 1.25rem, var(--try-on-frame-height) * .75); }
+.try-on-deck-placeholder { width: min(100% - 1.25rem, var(--try-on-frame-height) * .75); aspect-ratio: 3 / 4; justify-self: center; border-radius: .65rem; background: var(--cream); }
 .try-on-deck-cards[data-stacked] { margin-bottom: .6rem; }
 .try-on-deck-cards[data-stacked]::before, .try-on-deck-cards[data-stacked]::after {
   position: absolute;
@@ -887,8 +942,14 @@ html:has(.post-preview[open], .comments-dialog[open]) { overflow: hidden; }
   }
 }
 
-@media (max-width: 34rem) {
+@media (max-width: 640px) {
+  .try-on { grid-template-columns: minmax(0, 1fr); }
+  .photo-panel + .try-on-output { grid-column: 1; }
+  .photo-panel .upload-area, .try-on-result-empty { min-height: 0; }
   .try-on .shoe-picker { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 34rem) {
   .try-on .button, .try-on .shoe-option, .try-on .text-link { font-size: .8125rem; }
 }
 

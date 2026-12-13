@@ -20,12 +20,12 @@ Chạy migration ảnh đại diện trên Supabase trước khi triển khai t�
 
 ## Thử guốc AI trên Mac
 
-1. Dùng Node.js 22.18 trở lên và Codex CLI. Đăng nhập trước trong CLI bằng tài khoản có quyền tạo ảnh và đặt `TRY_ON_CODEX_HOME` thành đường dẫn tuyệt đối tới hồ sơ Codex đã đăng nhập, ví dụ `/Users/tên-tài-khoản/.codex`.
+1. Dùng Node.js 22.18 trở lên. Đặt `CLOUDFLARE_ACCOUNT_ID` và `CLOUDFLARE_API_TOKEN` trong `.env.local` của worker. Tạo token bằng mẫu Workers AI trong Cloudflare Dashboard. Nếu đã đặt `TRY_ON_PROVIDER=codex`, đổi thành `TRY_ON_PROVIDER=cloudflare`. [Cấu hình Workers AI REST API](https://developers.cloudflare.com/workers-ai/get-started/rest-api/)
 2. Cấu hình đăng nhập Google như trên và dùng `openssl rand -hex 32` để tạo giá trị cho `TRY_ON_WORKER_TOKEN` trong `.env.local`. Chỉ tiến trình web và worker cần token này.
 3. Chạy `npm run try-on:worker` ở cửa sổ riêng và khởi động web trên cùng máy. Bật `TRY_ON_ENABLED=true` cho môi trường kiểm thử, khởi động lại web và thử đủ năm mẫu bằng ảnh mẫu. Kiểm tra đúng mẫu guốc và độ giống ảnh nguồn trước khi bật trên bản triển khai.
 4. Mở `/thu-guoc` sau khi đăng nhập bằng tài khoản quản trị Google. Worker chỉ lắng nghe ở `127.0.0.1`. Nếu dùng điện thoại để thử camera, truy cập web qua HTTPS và cập nhật `APP_URL` cùng URL callback OAuth cho origin đó.
 
-Codex xử lý song song các mẫu được chọn, kể cả ảnh guốc người dùng tải lên. `TRY_ON_CODEX_BIN` chọn đường dẫn tới CLI. Khi phục vụ thành viên, dùng một tài khoản hệ điều hành riêng cho worker và chạy Codex từ hồ sơ của tài khoản đó. Có thể chọn Google Antigravity bằng `TRY_ON_PROVIDER=antigravity` và cấu hình `TRY_ON_AGY_BIN`, `TRY_ON_AGY_HOME` nếu cần.
+Worker gửi ảnh người và ảnh tham chiếu đến FLUX.2 Klein 4B trên Cloudflare Workers AI. Mỗi lượt xử lý tối đa hai mẫu cùng lúc, kể cả ảnh guốc người dùng tải lên. Có thể chọn Google Antigravity bằng `TRY_ON_PROVIDER=antigravity` và cấu hình `TRY_ON_AGY_BIN`, `TRY_ON_AGY_HOME` nếu cần.
 
 Worker lưu lượt thử và ảnh riêng tư ở `~/.the-gu/try-on` theo mặc định. Ảnh đầu vào được xóa sau lượt thử. Kết quả riêng tư hết hạn sau 1 giờ kể từ lúc hoàn tất. Khi cùng tài khoản gửi lại cùng ảnh và lựa chọn mẫu, worker trả các ảnh đã sẵn sàng trong cache và giữ nguyên hạn xem. Khi người dùng đăng ảnh lên Khám phá, web sao chép ảnh kết quả sang Supabase Storage để bài vẫn hiển thị sau khi lượt thử hết hạn. `TRY_ON_DATA_DIR` đổi nơi lưu. Khi đóng worker, lượt đang xử lý kết thúc với các ảnh đã hoàn thành và lượt đang chờ tiếp tục khi khởi động lại.
 
@@ -35,21 +35,21 @@ Khám phá lưu bài viết, bình luận, lượt thích và thông báo ở Su
 
 ### Dùng Thử guốc AI trên Vercel
 
-Áp dụng [migration hàng đợi Thử guốc](supabase/migrations/20261210000200_hosted_try_on.sql) trước khi triển khai Vercel. Vercel cần `SUPABASE_SECRET_KEY`, `APP_URL` và cấu hình Google. Worker dùng `TRY_ON_APP_URL` là origin HTTPS của web và token đã cấu hình trên web. Chạy `npm run try-on:worker` trên máy có Codex CLI đã đăng nhập. Worker chủ động nhận lượt thử qua HTTPS, không cần tên miền hay tunnel tới máy.
+Áp dụng [migration hàng đợi Thử guốc](supabase/migrations/20261210000200_hosted_try_on.sql) và [migration cấu hình Cloudflare](supabase/migrations/20261213000100_try_on_cloudflare.sql). Vercel cần `SUPABASE_SECRET_KEY`, `APP_URL` và cấu hình Google. Trong **Quản trị → Thử guốc AI**, nhập Account ID và API token có quyền Workers AI, rồi chọn FLUX.2 Klein 4B hoặc 9B. Supabase Vault lưu token. Vercel gọi Cloudflare trực tiếp khi cấu hình đã được lưu.
 
-Vercel đọc cấu hình, tiến độ và ảnh kết quả từ Supabase. Lượt mới chờ worker tối đa 30 phút. Worker gửi từng kết quả đã tạo. Ảnh đầu vào trên Supabase được xoá khi lượt thử hoàn tất. Ảnh kết quả chỉ mở được cho chủ lượt trước thời hạn và được dọn mỗi phút, kể cả khi worker ngừng chạy.
+Vercel ghi tiến độ và kết quả vào Supabase. Ảnh đầu vào trên Supabase được xoá khi lượt thử hoàn tất. Ảnh kết quả chỉ mở được cho chủ lượt trong một giờ và được dọn mỗi phút.
 
 Vercel Functions giới hạn request mặc định ở 4,5 MB, tính cả ảnh người và ảnh guốc nếu gửi chung. [Giới hạn tải lên của Vercel](https://vercel.com/docs/functions/limitations#request-body-size)
 
 ### Quản trị The Gu
 
-Đăng nhập bằng tài khoản quản trị Google rồi mở **Tài khoản → Quản trị** (`/quan-tri`). Khi worker đã kết nối, quản trị viên có thể bật hoặc tắt lượt tạo ảnh mới, đặt giới hạn từ 1 đến 25 MB mỗi ảnh và chọn định dạng JPG, PNG và WebP. Quản trị viên có thể xoá bài khỏi Khám phá ngay cả khi worker dừng.
+Đăng nhập bằng tài khoản quản trị Google rồi mở **Tài khoản → Quản trị** (`/quan-tri`). Quản trị viên có thể bật hoặc tắt lượt tạo ảnh mới, đặt giới hạn từ 1 đến 25 MB mỗi ảnh và chọn định dạng JPG, PNG và WebP. Quản trị viên có thể xoá bài khỏi Khám phá.
 
 Thêm tài khoản quản trị qua biến môi trường phía máy chủ `ADDITIONAL_ADMIN_EMAILS`. Phân cách nhiều email bằng dấu phẩy và triển khai lại web sau khi đổi cấu hình.
 
-Cấu hình tạo ảnh lưu trong SQLite của worker. `TRY_ON_ENABLED` đặt trạng thái mặc định trước lần lưu đầu tiên. Trình duyệt giảm dung lượng ảnh lớn trước khi gửi để phù hợp với giới hạn request của Vercel.
+Cấu hình tạo ảnh trên Vercel lưu trong Supabase. `TRY_ON_ENABLED` đặt trạng thái mặc định trước lần lưu đầu tiên. Trình duyệt giảm dung lượng ảnh lớn trước khi gửi để phù hợp với giới hạn request của Vercel.
 
-Worker đã kết nối trước đây có thể giữ token trong [bảng kết nối](supabase/migrations/20261205000100_try_on_worker_connection.sql). Khi cấu hình worker mới cho Vercel, đặt `TRY_ON_WORKER_TOKEN` của web và worker giống nhau. Ở chế độ local, web vẫn gọi worker trên `127.0.0.1`.
+Ở chế độ dev độc lập với Supabase, web gọi worker trên `127.0.0.1`.
 
 ### Ảnh Khám phá qua Cloudflare R2
 

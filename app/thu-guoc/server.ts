@@ -22,22 +22,24 @@ export function tryOnError(error: string, status: number) {
   return Response.json({ error }, { status, headers: cacheHeaders });
 }
 
-export async function tryOnLocalMode() {
-  if (process.env.NODE_ENV !== 'development' || process.env.TRY_ON_LOCAL_MODE !== 'true' || getAuthConfig()) return false;
+export async function tryOnLocalOwner() {
+  if (process.env.NODE_ENV !== 'development' || process.env.TRY_ON_LOCAL_MODE !== 'true' ||
+      getAuthConfig() || useHostedTryOn() || process.env.TRY_ON_WORKER_URL) return null;
 
   const requestHeaders = await headers();
   const host = requestHeaders.get('host') ?? '';
   const forwardedHost = requestHeaders.get('x-forwarded-host');
   const forwardedFor = requestHeaders.get('x-forwarded-for');
-  return localHost.test(host) && (!forwardedHost || forwardedHost === host) &&
+  const local = localHost.test(host) && (!forwardedHost || forwardedHost === host) &&
     (!forwardedFor || ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(forwardedFor)) &&
     requestHeaders.get('sec-fetch-site') !== 'cross-site';
+  return local ? localOwner : null;
 }
 
 export async function tryOnOwner() {
   const client = await createAuthClient();
   const auth = await client?.auth.getClaims();
-  const id = auth?.data?.claims.sub ?? (await tryOnLocalMode() ? localOwner : null);
+  const id = auth?.data?.claims.sub ?? await tryOnLocalOwner();
   if (!id) return tryOnError('login_required', 401);
   return { id, authorName: communityAuthorName(auth?.data?.claims.user_metadata?.full_name) };
 }
