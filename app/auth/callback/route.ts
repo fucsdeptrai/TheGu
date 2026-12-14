@@ -1,17 +1,17 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { getAuthConfig } from '../config';
-import { outfitReturnCookie, outfitReturnKey, outfitReturnUrl } from '../outfit-return';
+import { outfitReturnCookie, readTryOnReturnCookie, tryOnReturnQuery, tryOnReturnUrl } from '../outfit-return';
 import { googleSignInCookiePath, googleSignInStartedCookie, quizInviteCookie } from '../quiz-invite';
 
 export async function GET(request: NextRequest) {
   const config = getAuthConfig();
-  const returnKey = outfitReturnKey(request.cookies.get(outfitReturnCookie)?.value);
-  const failure = `/dang-nhap?${new URLSearchParams(returnKey ? { loi: 'google', phoi: returnKey } : { loi: 'google' })}`;
+  const returnKey = readTryOnReturnCookie(request.cookies.get(outfitReturnCookie)?.value);
+  const failure = `/dang-nhap?${new URLSearchParams({ loi: 'google', ...tryOnReturnQuery(returnKey) })}`;
   const code = request.nextUrl.searchParams.get('code');
   const response = new NextResponse(null, {
     status: 303,
-    headers: { Location: returnKey ? outfitReturnUrl(returnKey) : '/', 'Cache-Control': 'private, no-store' },
+    headers: { Location: returnKey ? tryOnReturnUrl(returnKey) : '/', 'Cache-Control': 'private, no-store' },
   });
 
   if (config && returnKey) {

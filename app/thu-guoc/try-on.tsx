@@ -10,6 +10,7 @@ import { lookKey, type StudioLook } from '../phoi-gu/look';
 import { ShoeThumbnail } from '../shoe-thumbnail';
 import { TransitionLink } from '../transition-link';
 import { bytesPerMiB, customShoeId, customShoeName, defaultTryOnSettings, jobIdPattern, maxPhotoLimitMb, photoFormatLabels, tryOnNoteLimit, tryOnPriorities, validTryOnSettings, type TryOnJob, type TryOnPriority, type TryOnSettings, type TryOnShoeId } from './contracts';
+import { clearAtelierReference, readAtelierReference, receiveAtelierReference } from './atelier-reference';
 import { removeJobNotice, saveJobNotice } from './job-notices';
 import { PhotoZoom } from './photo-zoom';
 
@@ -23,10 +24,11 @@ const ResultsStack = dynamic(() => import('./results-stack'), {
 type PhotoTarget = 'person' | 'shoe';
 type PhotoPreview = { file: File; url: string; loaded: boolean };
 
-function jobUrl(jobId: string | null) {
+function jobUrl(jobId: string | null, removeAtelier = false) {
   const url = new URL(window.location.href);
   if (jobId) url.searchParams.set('luot', jobId);
   else url.searchParams.delete('luot');
+  if (removeAtelier) url.searchParams.delete('tu');
   return url.pathname + url.search + url.hash;
 }
 
@@ -54,13 +56,14 @@ function submitErrorMessage(settings: TryOnSettings, error?: string) {
   }
 }
 
-export function TryOn({ shoes, look, signedIn, canCreate, initialJobId, noticeScope }: {
+export function TryOn({ shoes, look, signedIn, canCreate, initialJobId, noticeScope, fromAtelier }: {
   shoes: Shoe[];
   look: StudioLook | null;
   signedIn: boolean;
   canCreate: boolean;
   initialJobId: string | null;
   noticeScope: string;
+  fromAtelier: boolean;
 }) {
   const [loadedSettings, setLoadedSettings] = useState<TryOnSettings | null>(null);
   const [jobId, setJobId] = useState(initialJobId);
@@ -70,6 +73,7 @@ export function TryOn({ shoes, look, signedIn, canCreate, initialJobId, noticeSc
   const [selectedShoes, setSelectedShoes] = useState<ShoeId[]>(() => shoes.map(shoe => shoe.id));
   const [note, setNote] = useState('');
   const [priorities, setPriorities] = useState<TryOnPriority[]>([]);
+  const [atelierStatus, setAtelierStatus] = useState<'pending' | 'ready' | 'unsaved' | 'failed'>(fromAtelier ? 'pending' : 'failed');
   const [showShoeUpload, setShowShoeUpload] = useState(false);
   const [pasteTarget, setPasteTarget] = useState<PhotoTarget>('person');
   const [busyUpload, setBusyUpload] = useState<PhotoTarget | null>(null);
@@ -85,7 +89,37 @@ export function TryOn({ shoes, look, signedIn, canCreate, initialJobId, noticeSc
   const selectionCount = look ? 1 : selectedShoes.length + Number(photos.shoe !== null);
   const hasSelection = selectionCount > 0;
   const validPhotos = Object.values(photos).every(photo => !photo || !photoError(photo.file, settings));
-  const canGenerate = photos.person?.loaded && (!photos.shoe || photos.shoe.loaded) && validPhotos && hasSelection && !locked && !busyUpload;
+  const importing = fromAtelier && atelierStatus === 'pending';
+  const canGenerate = !importing && photos.person?.loaded && (!photos.shoe || photos.shoe.loaded) && validPhotos && hasSelection && !locked && !busyUpload;
+
+  useEffect(() => {
+    if (!fromAtelier) return;
+    let cancelled = false;
+    let stopReceiving: (() => void) | undefined;
+    let previewUrl: string | undefined;
+
+    function showReference(file: File, saved: boolean) {
+      if (cancelled) return;
+      previewUrl = URL.createObjectURL(file);
+      const preview = { file, url: previewUrl, loaded: false };
+      setPhotos(current => ({ ...current, shoe: preview }));
+      setSelectedShoes([]);
+      setShowShoeUpload(true);
+      setAtelierStatus(saved ? 'ready' : 'unsaved');
+    }
+
+    void readAtelierReference().then(file => {
+      if (cancelled) return;
+      if (file) showReference(file, true);
+      else stopReceiving = receiveAtelierReference(showReference, () => setAtelierStatus('failed'));
+    });
+
+    return () => {
+      cancelled = true;
+      stopReceiving?.();
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [fromAtelier]);
 
   useEffect(() => {
     if (!canCreate) return;
@@ -159,6 +193,10 @@ export function TryOn({ shoes, look, signedIn, canCreate, initialJobId, noticeSc
 
   function changePhoto(target: PhotoTarget, preview: PhotoPreview | null) {
     requestId.current = null;
+    if (target === 'shoe' && fromAtelier) {
+      clearAtelierReference();
+      window.history.replaceState(null, '', jobUrl(jobId, true));
+    }
     setPhotos(current => ({ ...current, [target]: preview }));
     setError('');
   }
@@ -272,11 +310,23 @@ export function TryOn({ shoes, look, signedIn, canCreate, initialJobId, noticeSc
 
   return (
     <div className="try-on">
+      {fromAtelier && (importing || atelierStatus === 'failed' || atelierStatus === 'unsaved' && !signedIn && !canCreate) && (
+        <p className="panel-note try-on-wide" role="status">
+          {importing ? 'Đang nhận ảnh guốc từ Xưởng…' :
+            'Chưa giữ được ảnh để tiếp tục. Bạn có thể chuyển lại từ Xưởng hoặc chọn ảnh từ thiết bị.'}
+        </p>
+      )}
+      {!canCreate && fromAtelier && photos.shoe && (
+        <section className="panel try-on-wide">
+          <h2>Ảnh guốc của bạn</h2>
+          <div className="uploaded-preview"><img src={photos.shoe.url} alt="Mẫu guốc từ Xưởng Gót Mộc" /></div>
+        </section>
+      )}
       {!canCreate && (
         <section className="panel try-on-wide">
           <p className="panel-note">Tính năng tạo ảnh dành cho tài khoản quản trị.</p>
-          {!signedIn && (
-            <Link className="button try-on-login" href={look ? { pathname: '/dang-nhap', query: { phoi: lookKey(look) } } : '/dang-nhap'}>
+          {!signedIn && !importing && (
+            <Link className="button try-on-login" href={look ? { pathname: '/dang-nhap', query: { phoi: lookKey(look) } } : fromAtelier ? '/dang-nhap?tu=xuong' : '/dang-nhap'}>
               Đăng nhập
             </Link>
           )}
@@ -321,7 +371,7 @@ export function TryOn({ shoes, look, signedIn, canCreate, initialJobId, noticeSc
           {shoes.map(shoe => {
             const selected = selectedShoes.includes(shoe.id);
             return (
-              <button key={shoe.id} type="button" className="shoe-option" aria-pressed={selected} disabled={locked}
+              <button key={shoe.id} type="button" className="shoe-option" aria-pressed={selected} disabled={locked || importing}
                 onClick={() => toggleShoe(shoe.id)}>
                 <span className="shoe-photo">
                   <ShoeThumbnail id={shoe.id} />
@@ -332,7 +382,7 @@ export function TryOn({ shoes, look, signedIn, canCreate, initialJobId, noticeSc
             );
           })}
           <button type="button" className="shoe-option" aria-expanded={showShoeUpload} aria-controls="custom-shoe-upload"
-            disabled={busyUpload === 'shoe'} onClick={() => {
+            disabled={importing || busyUpload === 'shoe'} onClick={() => {
               setShowShoeUpload(!showShoeUpload);
               setPasteTarget('person');
             }}>

@@ -8,7 +8,7 @@ import { tryOnLocalOwner } from './server';
 import { TryOn } from './try-on';
 
 type PageProps = {
-  searchParams: Promise<{ mau?: string | string[]; luot?: string | string[]; phoi?: string | string[] }>;
+  searchParams: Promise<{ mau?: string | string[]; luot?: string | string[]; phoi?: string | string[]; tu?: string | string[] }>;
 };
 
 export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
@@ -16,7 +16,7 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
 }
 
 export default async function TryOnPage({ searchParams }: PageProps) {
-  const [{ mau, luot, phoi }, user, local] = await Promise.all([
+  const [{ mau, luot, phoi, tu }, user, local] = await Promise.all([
     searchParams, getAuthUser(), tryOnLocalOwner(),
   ]);
   const preferred = shoes.find(shoe => shoe.id === mau);
@@ -31,7 +31,7 @@ export default async function TryOnPage({ searchParams }: PageProps) {
       <header className="page-heading">
         <h1>{look ? 'Thử bản phối trên ảnh' : 'Thử guốc AI'}</h1>
       </header>
-      <TryOn key={`${key ?? 'shoe'}:${initialJobId ?? ''}`} noticeScope={user?.id ?? 'guest'} shoes={orderedShoes} look={look} signedIn={Boolean(user)} canCreate={canCreate} initialJobId={initialJobId} />
+      <TryOn key={`${key ?? 'shoe'}:${initialJobId ?? ''}`} fromAtelier={!look && tu === 'xuong'} noticeScope={user?.id ?? 'guest'} shoes={orderedShoes} look={look} signedIn={Boolean(user)} canCreate={canCreate} initialJobId={initialJobId} />
     </div>
   );
 }

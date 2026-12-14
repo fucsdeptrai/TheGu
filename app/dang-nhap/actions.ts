@@ -3,13 +3,13 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getAuthConfig } from '../auth/config';
-import { outfitReturnCookie, outfitReturnKey } from '../auth/outfit-return';
+import { outfitReturnCookie, tryOnReturnKey, tryOnReturnQuery } from '../auth/outfit-return';
 import { googleSignInCookiePath, googleSignInStartedCookie } from '../auth/quiz-invite';
 import { createAuthClient } from '../auth/server';
 
 export async function continueWithGoogle(form?: FormData) {
-  const returnKey = outfitReturnKey(form?.get('phoi'));
-  const loginError = (error: string) => `/dang-nhap?${new URLSearchParams(returnKey ? { loi: error, phoi: returnKey } : { loi: error })}`;
+  const returnKey = tryOnReturnKey(form?.get('phoi'), form?.get('tu'));
+  const loginError = (error: string) => `/dang-nhap?${new URLSearchParams({ loi: error, ...tryOnReturnQuery(returnKey) })}`;
   const config = getAuthConfig();
   const client = await createAuthClient();
   if (!config || !client) redirect(loginError('cau-hinh'));
