@@ -70,7 +70,7 @@ export function TryOn({ shoes, look, signedIn, canCreate, initialJobId, noticeSc
   const [job, setJob] = useState<TryOnJob | null>(null);
   const [statusError, setStatusError] = useState('');
   const [photos, setPhotos] = useState<Record<PhotoTarget, PhotoPreview | null>>({ person: null, shoe: null });
-  const [selectedShoes, setSelectedShoes] = useState<ShoeId[]>(() => shoes.map(shoe => shoe.id));
+  const [selectedShoes, setSelectedShoes] = useState<ShoeId[]>(() => [shoes[0].id]);
   const [note, setNote] = useState('');
   const [priorities, setPriorities] = useState<TryOnPriority[]>([]);
   const [atelierStatus, setAtelierStatus] = useState<'pending' | 'ready' | 'unsaved' | 'failed'>(fromAtelier ? 'pending' : 'failed');
