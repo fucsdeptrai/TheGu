@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { UserRound } from 'lucide-react';
 import { getAuthUser } from './auth/server';
 import { AvatarPortrait } from './avatar-portrait';
-import { gotMocUrl } from './catalog';
+import { gotMocUrl, temperamentQuizUrl } from './catalog';
 import { Notifications } from './notifications';
 import { SiteNav } from './site-nav';
 import { TransitionLink } from './transition-link';
@@ -64,6 +64,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           <div className="wrap footer-inner">
             <span>The Gu</span>
             <a href={gotMocUrl}>Gót Mộc Việt Nam</a>
+            <a href={temperamentQuizUrl}>Trắc nghiệm tính cách</a>
           </div>
         </footer>
       </body>

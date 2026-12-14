@@ -3,13 +3,20 @@
 import Link from 'next/link';
 import { Bell } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { samplePosts } from './catalog';
+import { gotMocUrl, samplePosts, temperamentQuizUrl } from './catalog';
 import type { CommunityInbox, CommunityNotice } from './community-contracts';
 
 type Notice = { id: string; title: string; description: string; href: string; external?: boolean };
 
 const latestPost = samplePosts[0];
 const publicNotices: Notice[] = [
+  {
+    id: 'ghe-tham-got-moc',
+    title: 'Mời bạn ghé thăm Gót Mộc',
+    description: 'Khám phá các mẫu guốc gỗ và tự phối đế, quai trong Xưởng Thử Đồ 360°.',
+    href: gotMocUrl,
+    external: true,
+  },
   {
     id: 'phoi-gu-nam-mau-guoc',
     title: '5 mẫu guốc đã có trong Phối gu',
@@ -39,7 +46,7 @@ export function Notifications({ quizInviteId, signedIn }: { quizInviteId?: strin
       id: `trac-nghiem-khi-chat-${quizInviteId}`,
       title: 'Mời bạn làm trắc nghiệm tính cách',
       description: 'Khám phá khí chất của bạn cùng Gót Mộc.',
-      href: 'https://gotmoc-trac-nghiem-khi-chat.netlify.app/',
+      href: temperamentQuizUrl,
       external: true,
     },
     ...publicNotices,

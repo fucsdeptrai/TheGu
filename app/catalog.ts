@@ -1,4 +1,5 @@
 export const gotMocUrl = 'https://gotmoc.online/';
+export const temperamentQuizUrl = 'https://gotmoc-trac-nghiem-khi-chat.netlify.app/';
 export const gotMocProfileUrl = 'https://www.instagram.com/got_moc/';
 
 export const collections = ['Mộc Re:Play', 'Wabi-Sabi', 'Dấu Ấn Nam Phương'] as const;
