@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Bell } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { gotMocUrl, samplePosts, temperamentQuizUrl } from './catalog';
+import { markQuizInviteRead } from './dang-nhap/actions';
 import type { CommunityInbox, CommunityNotice } from './community-contracts';
 
 type Notice = { id: string; title: string; description: string; href: string; external?: boolean };
@@ -122,6 +123,9 @@ export function Notifications({ quizInviteId, signedIn }: { quizInviteId?: strin
   }, [notices]);
 
   function markRead(ids: string[]) {
+    if (quizInviteId && ids.includes(`trac-nghiem-khi-chat-${quizInviteId}`)) {
+      void markQuizInviteRead(quizInviteId).catch(() => {});
+    }
     setReadIds(current => new Set([...(current ?? []), ...ids]));
     try {
       for (const id of ids) localStorage.setItem(readPrefix + id, '1');

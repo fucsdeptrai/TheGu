@@ -3,7 +3,6 @@ import { cookies } from 'next/headers';
 import { cache } from 'react';
 import { avatarRevisionCookie } from './avatar';
 import { getAuthConfig } from './config';
-import { quizInviteCookie } from './quiz-invite';
 
 export async function createAuthClient() {
   const config = getAuthConfig();
@@ -43,6 +42,6 @@ export const getAuthUser = cache(async () => {
     name: typeof name === 'string' ? name : undefined,
     avatarInitial: initial?.toLocaleUpperCase('vi'),
     avatarUrl: `/api/anh-dai-dien/${encodeURIComponent(claims.sub)}${revision ? `?v=${encodeURIComponent(revision)}` : ''}`,
-    quizInviteId: cookieStore.has(quizInviteCookie(claims.sub)) ? claims.sub : undefined,
+    quizInviteId: claims.user_metadata?.quiz_invite_read !== true ? claims.sub : undefined,
   };
 });

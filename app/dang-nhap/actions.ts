@@ -33,6 +33,17 @@ export async function continueWithGoogle(form?: FormData) {
   redirect(data.url);
 }
 
+export async function markQuizInviteRead(userId: string) {
+  const client = await createAuthClient();
+  if (!client) return false;
+
+  const { data } = await client.auth.getClaims();
+  if (data?.claims?.sub !== userId) return false;
+
+  const { error } = await client.auth.updateUser({ data: { quiz_invite_read: true } });
+  return !error;
+}
+
 export async function signOut() {
   const client = await createAuthClient();
   if (client) {
