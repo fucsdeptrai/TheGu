@@ -17,6 +17,7 @@ type Post = {
   id: string;
   date: string;
   shoe?: Shoe;
+  lookbookName?: string;
   image: string;
   imageColor?: string | null;
   alt: string;
@@ -88,7 +89,7 @@ export function CommunityFeed({ feed, imageUrls, commentAuthor, communityConfigu
   const linkedComment = search.get('binh-luan');
   const selectedPostId = linkedPostId ?? previewPostId;
   const posts = allPosts
-    .filter(post => linkedPostId || filter === 'Tất cả' || (post.shoe?.collection ?? 'Custom') === filter)
+    .filter(post => linkedPostId || filter === 'Tất cả' || (post.shoe?.collection ?? (post.published ? 'Custom' : undefined)) === filter)
     .sort((first, second) => Date.parse(second.date) - Date.parse(first.date));
   const selectedIndex = posts.findIndex(post => post.id === selectedPostId);
   const selectedPost = posts[selectedIndex];
@@ -371,7 +372,7 @@ function PostCard({ post, imageUrl, eager, imageControls, activity, comments, pe
             <span><strong>Gót Mộc</strong>{date}</span>
           </a>
         )}
-        {post.shoe ? <a className="post-shoe" href={shoeLink(post.shoe.id)}>{post.shoe.name}</a> : <span>{customShoeName}</span>}
+        {post.shoe ? <a className="post-shoe" href={shoeLink(post.shoe.id)}>{post.shoe.name}</a> : <span>{post.lookbookName ?? customShoeName}</span>}
       </header>
       <div className="post-image-frame" style={{ backgroundColor: post.imageColor ?? undefined }}>
         <PostImage post={post} imageUrl={imageUrl} eager={eager} className="post-image" />

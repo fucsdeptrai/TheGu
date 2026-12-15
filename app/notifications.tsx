@@ -8,7 +8,7 @@ import type { CommunityInbox, CommunityNotice } from './community-contracts';
 
 type Notice = { id: string; title: string; description: string; href: string; external?: boolean };
 
-const latestPost = samplePosts[0];
+const latestPost = samplePosts.reduce((latest, post) => post.date > latest.date ? post : latest);
 const publicNotices: Notice[] = [
   {
     id: 'ghe-tham-got-moc',

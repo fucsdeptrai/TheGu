@@ -94,7 +94,7 @@ function GalleryTile({ post, eager = false }: { post: (typeof samplePosts)[numbe
         <img src={post.image} alt={post.alt} loading={eager ? 'eager' : 'lazy'} />
       </div>
       <figcaption>
-        <span>{post.shoe.name}</span>
+        <span>{post.shoe?.name ?? post.lookbookName}</span>
         <h3>{post.title}</h3>
       </figcaption>
     </figure>
@@ -131,7 +131,7 @@ function VariantB() {
           {[curve, white, denim].map(post => (
             <figure className={styles.plate} key={post.id}>
               <img src={post.image} alt={post.alt} fetchPriority={post === white ? 'high' : undefined} />
-              <figcaption><span>{post.shoe.name}</span><h2>{post.title}</h2></figcaption>
+              <figcaption><span>{post.shoe?.name ?? post.lookbookName}</span><h2>{post.title}</h2></figcaption>
             </figure>
           ))}
         </div>
