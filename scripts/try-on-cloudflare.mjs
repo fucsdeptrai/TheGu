@@ -250,7 +250,7 @@ async function referenceImage(path) {
 
 export async function generateCloudflareTryOn({ accountId, apiToken, model, portrait, shoe, profile, kind, priorities, note, signal }) {
   const isOutfit = kind === 'outfit';
-  const [original, reference, soleProfile] = await Promise.all([
+  const [original, reference, soleProfile, product] = await Promise.all([
     referenceImage(isOutfit ? shoe.reference : portrait),
     referenceImage(isOutfit ? portrait : shoe.reference),
     profile
@@ -259,10 +259,13 @@ export async function generateCloudflareTryOn({ accountId, apiToken, model, port
         .jpeg({ quality: 95 })
         .toBuffer()
       : null,
+    isOutfit ? referenceImage(shoe.productReference) : null,
   ]);
   const prompt = isOutfit ? [
-    'Image 0 is the styling scene to edit. Image 1 is the portrait of the person to put in that scene.',
+    'Image 0 is the styling scene to edit. Image 1 supplies the face, skin tone and body proportions.',
     outfitTryOnInstructions,
+    `Image 2 is a close reference for the exact ${shoe.name} clogs already worn in image 0. Use image 2 only to preserve the product details. Keep the position and angle of the clogs from image 0.`,
+    catalogDetails[shoe.id],
   ].join(' ') : [soleProfile && rePlayProfileInstructions, shoeTryOnPrompt(shoe, priorities, note)].filter(Boolean).join('\n\n');
 
   const { width, height } = original.info;
@@ -274,6 +277,7 @@ export async function generateCloudflareTryOn({ accountId, apiToken, model, port
   form.set('input_image_0', new Blob([original.data], { type: 'image/jpeg' }), 'original.jpg');
   form.set('input_image_1', new Blob([reference.data], { type: 'image/jpeg' }), 'reference.jpg');
   if (soleProfile) form.set('input_image_2', new Blob([soleProfile], { type: 'image/jpeg' }), 'sole-profile.jpg');
+  if (product) form.set('input_image_2', new Blob([product.data], { type: 'image/jpeg' }), 'catalog-clogs.jpg');
 
   const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${model}`, {
     method: 'POST',
@@ -297,9 +301,9 @@ export async function generateCloudflareTryOn({ accountId, apiToken, model, port
   return image;
 }
 
-export async function renderCloudflareTryOn({ dir, shoe, profile, ...options }) {
+export async function renderCloudflareTryOn({ dir, shoe, profile, model = cloudflareTryOnModel, ...options }) {
   const image = await generateCloudflareTryOn({
-    ...options, shoe, profile, model: cloudflareTryOnModel, portrait: join(dir, 'photo.jpg'),
+    ...options, shoe, profile, model, portrait: join(dir, 'photo.jpg'),
   });
   await writeFile(join(dir, `${shoe.id}.webp`), image, { mode: 0o600 });
   return image;

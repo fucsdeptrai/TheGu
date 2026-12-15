@@ -408,6 +408,7 @@ a.post-author:hover strong { text-decoration: underline; }
 .post-image[data-loaded] { background: #f1e8d9; }
 .post-body { display: grid; gap: .48rem; padding: .35rem 1rem .85rem; }
 .post-body h3 { font-size: clamp(1.1rem, 2.2vw, 1.32rem); }
+.post-caption { white-space: pre-wrap; overflow-wrap: anywhere; }
 .post-body > p { color: var(--ink); font-size: 1rem; }
 
 .post-actions { display: flex; gap: .3rem; }
@@ -445,6 +446,18 @@ html:has(.post-preview[open], .comments-dialog[open]) { overflow: hidden; }
   color: var(--ink);
   background: var(--surface);
 }
+.post-preview.publish-dialog { width: min(28rem, calc(100% - 2rem)); padding: 1rem; }
+.publish-dialog form { display: grid; gap: .6rem; }
+.publish-dialog textarea {
+  width: 100%;
+  resize: vertical;
+  padding: .65rem;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  background: var(--surface);
+  color: inherit;
+}
+.publish-dialog .panel-actions { justify-content: flex-end; }
 .post-preview::backdrop { background: #38231980; }
 .post-preview-toolbar { position: sticky; z-index: 1; top: 0; display: flex; justify-content: flex-end; padding-inline: .5rem; background: var(--surface); }
 .post-preview .post-card { border: 0; }
@@ -982,6 +995,8 @@ html:has(.post-preview[open], .comments-dialog[open]) { overflow: hidden; }
 .site-footer { border-top: 1px solid var(--line); color: var(--muted); }
 .footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 1rem; padding-block: 1.35rem; font-size: .9rem; }
 .footer-inner span { font-family: var(--serif); }
+.footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.footer-links a { display: inline-flex; align-items: center; gap: .35rem; }
 
 @media (max-width: 850px) {
   .wrap { width: min(100% - 2rem, 74rem); }

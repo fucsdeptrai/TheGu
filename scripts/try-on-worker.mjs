@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { shoes, shoeImage } from '../app/catalog.ts';
+import { cloudflareModelPath, isCloudflareModel } from '../app/thu-guoc/cloudflare-models.ts';
 import { bytesPerMiB, customShoeId, defaultTryOnSettings, jobIdPattern, outfitReferenceLimit, outfitReferenceType, parseTryOnNote, parseTryOnPriorities, tryOnRequestLimit, validTryOnSettings } from '../app/thu-guoc/contracts.ts';
 import { discardAntigravityConversation, renderAntigravityBatch } from './try-on-antigravity.mjs';
 import { CloudflareImageError, cloudflareTryOnModel, cloudflareTryOnPromptVersion, renderCloudflareTryOn } from './try-on-cloudflare.mjs';
@@ -87,6 +88,10 @@ db.exec(`
     id INTEGER PRIMARY KEY CHECK (id = 1),
     settings TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS try_on_model (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    model TEXT NOT NULL
+  );
 `);
 if (!db.prepare('PRAGMA table_info(jobs)').all().some(column => column.name === 'photo_key')) {
   db.exec('ALTER TABLE jobs ADD COLUMN photo_key TEXT');
@@ -97,11 +102,21 @@ if (!db.prepare('PRAGMA table_info(jobs)').all().some(column => column.name === 
 if (!db.prepare('PRAGMA table_info(jobs)').all().some(column => column.name === 'kind')) {
   db.exec("ALTER TABLE jobs ADD COLUMN kind TEXT NOT NULL DEFAULT 'shoe'");
 }
+if (!db.prepare('PRAGMA table_info(jobs)').all().some(column => column.name === 'cloudflare_model')) {
+  db.exec('ALTER TABLE jobs ADD COLUMN cloudflare_model TEXT');
+}
 if (!db.prepare('PRAGMA table_info(slots)').all().some(column => column.name === 'r2_status')) {
   db.exec('ALTER TABLE slots ADD COLUMN r2_status TEXT');
 }
 const storedSettings = db.prepare('SELECT settings FROM try_on_settings WHERE id = 1');
 const saveSettings = db.prepare('INSERT INTO try_on_settings VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET settings = excluded.settings');
+const storedModel = db.prepare('SELECT model FROM try_on_model WHERE id = 1');
+const saveModel = db.prepare('INSERT INTO try_on_model VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET model = excluded.model');
+
+function currentCloudflareModel() {
+  const model = storedModel.get()?.model;
+  return isCloudflareModel(model) ? cloudflareModelPath(model) : cloudflareTryOnModel;
+}
 
 function readSettings() {
   const row = storedSettings.get();
@@ -117,9 +132,9 @@ const cachedJobs = db.prepare(`
 `);
 const slotsByJob = db.prepare('SELECT shoe_id AS shoeId, status, thread_id AS threadId, r2_status AS r2Status FROM slots WHERE job_id = ?');
 const activeByOwner = db.prepare("SELECT id FROM jobs WHERE owner = ? AND status IN ('queued', 'running')");
-const insertJob = db.prepare("INSERT INTO jobs (id, owner, request_id, day, created_at, photo_key, priorities, kind, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued')");
+const insertJob = db.prepare("INSERT INTO jobs (id, owner, request_id, day, created_at, photo_key, priorities, kind, cloudflare_model, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued')");
 const insertSlot = db.prepare("INSERT INTO slots (job_id, shoe_id, status) VALUES (?, ?, 'pending')");
-const nextJob = db.prepare("SELECT id, created_at AS createdAt, priorities, kind FROM jobs WHERE status = 'queued' ORDER BY created_at, id LIMIT 1");
+const nextJob = db.prepare("SELECT id, created_at AS createdAt, priorities, kind, cloudflare_model AS model FROM jobs WHERE status = 'queued' ORDER BY created_at, id LIMIT 1");
 const setSlot = db.prepare('UPDATE slots SET status = ? WHERE job_id = ? AND shoe_id = ?');
 const readySlot = db.prepare("UPDATE slots SET status = 'ready', r2_status = ? WHERE job_id = ? AND shoe_id = ?");
 const storedSlot = db.prepare("UPDATE slots SET r2_status = 'stored' WHERE job_id = ? AND shoe_id = ?");
@@ -205,7 +220,10 @@ async function runQueue() {
     const priorities = parseTryOnPriorities(priorityIds) ?? [];
     const dir = join(jobsDir, id);
     const selectedShoes = slotsByJob.all(id).map(({ shoeId }) => {
-      if (kind === 'outfit') return { ...catalog.get(shoeId), reference: join(dir, outfitReferenceFile) };
+      if (kind === 'outfit') {
+        const shoe = catalog.get(shoeId);
+        return { ...shoe, reference: join(dir, outfitReferenceFile), productReference: shoe.reference };
+      }
       if (shoeId === customShoeId) return { id: shoeId, name: 'uploaded footwear', reference: join(dir, customReferenceFile) };
       return catalog.get(shoeId);
     });
@@ -258,7 +276,9 @@ async function runQueue() {
         const signal = AbortSignal.any([stopSignal.signal, AbortSignal.timeout(renderTimeout)]);
         try {
           const profile = kind === 'shoe' && shoe.id === 're-play' ? join(publicDir, 'kham-pha', 're-play-net-ve-go.webp') : null;
-          const image = await renderCloudflareTryOn({ accountId, apiToken, dir, shoe, profile, kind, priorities, note, signal });
+          const image = await renderCloudflareTryOn({
+            accountId, apiToken, dir, shoe, profile, model: job.model ?? cloudflareTryOnModel, kind, priorities, note, signal,
+          });
           onReady(shoe.id, image);
         } catch (error) {
           setSlot.run('failed', id, shoe.id);
@@ -407,11 +427,12 @@ async function submit(request, response, owner, kind) {
   if (outfit && !reference) return sendJson(response, 400, { error: 'invalid_outfit' });
 
   const promptVersion = provider === 'cloudflare' ? cloudflareTryOnPromptVersion : tryOnPromptVersion;
+  const model = provider === 'cloudflare' ? currentCloudflareModel() : null;
   const photoHash = createHmac('sha256', token).update(`${owner}\0${provider}\0${promptVersion}\0`);
-  if (provider === 'cloudflare') photoHash.update(`${cloudflareTryOnModel}\0`);
+  if (model) photoHash.update(`${model}\0`);
   if (priorityKey) photoHash.update(`priorities\0${priorityKey}\0`);
   photoHash.update(photo);
-  if (reference) photoHash.update(outfit ? '\0outfit-v1\0' : '\0custom\0').update(reference);
+  if (reference) photoHash.update(outfit ? '\0outfit-v5\0' : '\0custom\0').update(reference);
   if (regenerate) photoHash.update(`\0regenerate\0${requestId}`);
   const photoKey = photoHash.digest('hex');
   const known = checkNewJob(owner, requestId, Date.now(), photoKey, shoeIds);
@@ -433,7 +454,7 @@ async function submit(request, response, owner, kind) {
         db.exec('ROLLBACK');
         return sendJson(response, conflict.status, conflict.body);
       }
-      insertJob.run(id, owner, requestId, vietnamDay(now), now, photoKey, priorityKey || null, kind);
+      insertJob.run(id, owner, requestId, vietnamDay(now), now, photoKey, priorityKey || null, kind, model);
       for (const shoeId of shoeIds) insertSlot.run(id, shoeId);
       db.exec('COMMIT');
       committed = true;
@@ -475,12 +496,20 @@ async function handle(request, response) {
   const url = new URL(request.url || '/', 'http://127.0.0.1');
   const [, base, id, shoeId, extra] = url.pathname.split('/');
   if (base === 'settings' && id === undefined && request.method === 'GET') {
-    return sendJson(response, 200, { settings: readSettings() });
+    return sendJson(response, 200, { settings: readSettings(), provider, model: provider === 'cloudflare' ? currentCloudflareModel() : null });
   }
   const owner = request.headers['x-try-on-owner'];
   if (base === 'admin' && extra === undefined) {
     if (request.headers['x-try-on-admin'] !== '1' || typeof owner !== 'string' || !jobIdPattern.test(owner)) {
       return sendJson(response, 403, { error: 'forbidden' });
+    }
+    if (id === 'model' && shoeId === undefined) {
+      if (request.method === 'PUT' && provider === 'cloudflare') {
+        const settings = await readSettingsPayload(request);
+        if (!isCloudflareModel(settings?.model)) return sendJson(response, 400, { error: 'invalid_model' });
+        saveModel.run(settings.model);
+        return sendJson(response, 200, { saved: true });
+      }
     }
     if (id === 'settings' && shoeId === undefined && request.method === 'PUT') {
       const settings = await readSettingsPayload(request);

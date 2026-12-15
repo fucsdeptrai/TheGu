@@ -1,5 +1,5 @@
 import { shoes } from '../../../../catalog';
-import { publishExplorePost } from '../../../../community-server';
+import { publishExplorePost, readExploreCaption } from '../../../../community-server';
 import { customShoeId, jobIdPattern } from '../../../../thu-guoc/contracts';
 import { readHostedTryOnImage, readHostedTryOnJob, useHostedTryOn } from '../../../../thu-guoc/hosted';
 import { tryOnError, tryOnOwner, tryOnSameOrigin, tryOnWorker } from '../../../../thu-guoc/server';
@@ -17,6 +17,8 @@ async function result(request: Request, { params }: Context) {
   }
   if (request.method === 'POST') {
     if (!tryOnSameOrigin(request)) return tryOnError('forbidden', 403);
+    const caption = await readExploreCaption(request);
+    if (caption instanceof Response) return caption;
     const hosted = useHostedTryOn();
     let sourceId = id;
     if (hosted) {
@@ -25,7 +27,7 @@ async function result(request: Request, { params }: Context) {
       sourceId = (await job.json()).sourceId;
     }
     return publishExplorePost({
-      jobId: sourceId, shoeId: selected, owner: owner.id, authorName: owner.authorName,
+      jobId: sourceId, shoeId: selected, owner: owner.id, authorName: owner.authorName, caption,
       title: shoe ? `Thử guốc ${shoe.name}` : 'Thử guốc tự chọn',
     }, () => hosted ? readHostedTryOnImage(owner.id, id, shoeId) : tryOnWorker(owner.id, `/jobs/${id}/${shoeId}?local=1`));
   }

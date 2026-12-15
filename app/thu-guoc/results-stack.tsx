@@ -1,7 +1,8 @@
 'use client';
 
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { captionLimit } from '../community-contracts';
 import { TransitionLink } from '../transition-link';
 import { PhotoZoom } from './photo-zoom';
 import type { TryOnShoeId } from './contracts';
@@ -20,6 +21,8 @@ export default function ResultsStack({ results, action }: { results: Result[]; a
   const [selected, setSelected] = useState(results[0]?.id);
   const [errors, setErrors] = useState<Partial<Record<TryOnShoeId, number>>>({});
   const [publishing, setPublishing] = useState<Partial<Record<TryOnShoeId, PublishState>>>({});
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [drafts, setDrafts] = useState<Partial<Record<TryOnShoeId, string>>>({});
   const index = Math.max(0, results.findIndex(result => result.id === selected));
   const result = results[index];
   if (!result) return null;
@@ -36,12 +39,18 @@ export default function ResultsStack({ results, action }: { results: Result[]; a
   async function publish(card: Result) {
     setPublishing(current => ({ ...current, [card.id]: 'pending' }));
     try {
-      const response = await fetch(card.url, { method: 'POST' });
+      const response = await fetch(card.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ caption: drafts[card.id]?.trim() ?? '' }),
+      });
       if (response.status === 410) {
+        dialog.current?.close();
         setPublishing(current => ({ ...current, [card.id]: 'removed' }));
         return;
       }
       if (!response.ok) throw new Error('Could not publish');
+      dialog.current?.close();
       setPublishing(current => ({ ...current, [card.id]: 'published' }));
     } catch {
       setPublishing(current => ({ ...current, [card.id]: 'failed' }));
@@ -85,13 +94,37 @@ export default function ResultsStack({ results, action }: { results: Result[]; a
         ) : result.published || publishState === 'published' ? (
           <TransitionLink className="text-link try-on-product-link" href="/">Đã đăng lên Khám phá</TransitionLink>
         ) : (
-          <button type="button" className="button button-secondary" disabled={publishState === 'pending'} onClick={() => void publish(result)}>
+          <button type="button" className="button button-secondary" aria-haspopup="dialog" disabled={publishState === 'pending'} onClick={() => dialog.current?.showModal()}>
             {publishState === 'pending' ? 'Đang đăng…' : 'Đăng lên Khám phá'}
           </button>
         )}
         {action}
       </div>
-      {publishState === 'failed' && <p className="feedback" role="alert">Chưa đăng được. Hãy thử lại khi ảnh còn hạn.</p>}
+      <dialog ref={dialog} className="post-preview publish-dialog" aria-labelledby="publish-title"
+        onCancel={event => { if (publishState === 'pending') event.preventDefault(); }}>
+        <form onSubmit={event => {
+          event.preventDefault();
+          if (publishState !== 'pending') void publish(result);
+        }}>
+          <h3 id="publish-title">Đăng lên Khám phá</h3>
+          <p className="panel-note">Ảnh thử {result.name} sẽ hiển thị công khai.</p>
+          <label htmlFor="publish-caption">Status (không bắt buộc)</label>
+          <textarea id="publish-caption" rows={3} maxLength={captionLimit} value={drafts[result.id] ?? ''}
+            aria-describedby="publish-caption-limit" readOnly={publishState === 'pending'}
+            onChange={event => {
+              const caption = event.currentTarget.value;
+              setDrafts(current => ({ ...current, [result.id]: caption }));
+            }} />
+          <p id="publish-caption-limit" className="panel-note">Tối đa {captionLimit} ký tự.</p>
+          {publishState === 'failed' && <p className="feedback" role="alert">Chưa đăng được. Hãy thử lại khi ảnh còn hạn.</p>}
+          <div className="panel-actions">
+            <button type="button" className="button button-secondary" disabled={publishState === 'pending'} onClick={() => dialog.current?.close()}>Hủy</button>
+            <button type="submit" className="button" disabled={publishState === 'pending'}>
+              {publishState === 'pending' ? 'Đang đăng…' : 'Đăng'}
+            </button>
+          </div>
+        </form>
+      </dialog>
     </div>
   );
 }

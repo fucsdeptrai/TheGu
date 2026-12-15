@@ -1,3 +1,4 @@
+export const captionLimit = 300;
 export const commentLimit = 300;
 export const communityBodyLimit = 4096;
 

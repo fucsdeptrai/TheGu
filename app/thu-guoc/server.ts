@@ -12,10 +12,18 @@ const localOwner = '00000000-0000-4000-8000-000000000001';
 
 export async function getTryOnSettings(connection?: WorkerConnection | null): Promise<TryOnSettings | null> {
   if (connection === undefined && useHostedTryOn()) return (await hostedTryOnSettings())?.settings ?? null;
+  return (await readTryOnWorkerSettings(connection)).settings;
+}
+
+export async function readTryOnWorkerSettings(connection?: WorkerConnection | null) {
   const response = await tryOnWorker(null, '/settings', { signal: AbortSignal.timeout(6_000) }, connection);
   const data = response.ok ? await response.json().catch(() => null) : null;
-  if (data?.settings === null) return defaultTryOnSettings(process.env.TRY_ON_ENABLED === 'true');
-  return validTryOnSettings(data?.settings) ? data.settings : null;
+  return {
+    settings: data?.settings === null ? defaultTryOnSettings(process.env.TRY_ON_ENABLED === 'true') :
+      validTryOnSettings(data?.settings) ? data.settings : null,
+    provider: typeof data?.provider === 'string' ? data.provider : null,
+    model: typeof data?.model === 'string' ? data.model : null,
+  };
 }
 
 export function tryOnError(error: string, status: number) {
@@ -23,17 +31,20 @@ export function tryOnError(error: string, status: number) {
 }
 
 export async function tryOnLocalOwner() {
-  if (process.env.NODE_ENV !== 'development' || process.env.TRY_ON_LOCAL_MODE !== 'true' ||
-      getAuthConfig() || useHostedTryOn() || process.env.TRY_ON_WORKER_URL) return null;
+  if (!await isTryOnLocalDevRequest() || getAuthConfig() || useHostedTryOn() || process.env.TRY_ON_WORKER_URL) return null;
+  return localOwner;
+}
+
+export async function isTryOnLocalDevRequest() {
+  if (process.env.NODE_ENV !== 'development' || process.env.TRY_ON_LOCAL_MODE !== 'true') return false;
 
   const requestHeaders = await headers();
   const host = requestHeaders.get('host') ?? '';
   const forwardedHost = requestHeaders.get('x-forwarded-host');
   const forwardedFor = requestHeaders.get('x-forwarded-for');
-  const local = localHost.test(host) && (!forwardedHost || forwardedHost === host) &&
+  return localHost.test(host) && (!forwardedHost || forwardedHost === host) &&
     (!forwardedFor || ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(forwardedFor)) &&
     requestHeaders.get('sec-fetch-site') !== 'cross-site';
-  return local ? localOwner : null;
 }
 
 export async function tryOnOwner() {

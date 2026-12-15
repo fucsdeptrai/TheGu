@@ -60,6 +60,7 @@ export type PublishedTryOnPost = {
   createdAt: number;
   authorName?: string | null;
   imageColor?: string | null;
+  caption?: string | null;
 };
 
 export type ExplorePosts = { posts: PublishedTryOnPost[]; hiddenSampleIds: string[] };

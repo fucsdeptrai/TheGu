@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, type RefObject } from 'react';
-import { sceneFraming } from './look';
+import { sceneFramingFor } from './look';
 
 const diameter = 160;
 const zoom = 2.5;
@@ -12,6 +12,7 @@ export function StudioMagnifier({ previewRef }: { previewRef: RefObject<HTMLElem
     const scene = stage?.querySelector<HTMLImageElement>('.studio-scene');
     const outfit = stage?.querySelector<HTMLCanvasElement>('.studio-garment');
     if (!stage || !scene || !outfit) return;
+    const framing = sceneFramingFor(scene.dataset.sceneId ?? '');
 
     const lens = document.createElement('canvas');
     lens.width = lens.height = Math.round(diameter * window.devicePixelRatio);
@@ -60,7 +61,7 @@ export function StudioMagnifier({ previewRef }: { previewRef: RefObject<HTMLElem
       context.setTransform(scale, 0, 0, scale, center - x * scale, center - y * scale);
       context.drawImage(scene,
         sceneRect.left + (sceneRect.width - width) / 2,
-        sceneRect.top + (sceneRect.height - height) * sceneFraming.verticalFocus,
+        sceneRect.top + (sceneRect.height - height) * framing.verticalFocus,
         width, height,
       );
       context.drawImage(outfit, outfitRect.left, outfitRect.top, outfitRect.width, outfitRect.height);

@@ -79,7 +79,7 @@ export function CommunityFeed({ feed, imageUrls, commentAuthor, communityConfigu
     const title = post.shoeId === customShoeId ? 'Thử guốc tự chọn' : `Thử guốc ${shoe?.name}`;
     return {
       id: post.id, date: new Date(post.createdAt).toISOString(), shoe, image: `/api/kham-pha/${post.id}`,
-      imageColor: post.imageColor, alt: title, title, published: true, authorName: post.authorName,
+      imageColor: post.imageColor, caption: post.caption ?? undefined, alt: title, title, published: true, authorName: post.authorName,
     };
   });
   const visibleSamples = feed === 'unavailable' ? [] : samplePosts.filter(post => !feed.hiddenSampleIds.includes(post.id))
@@ -405,7 +405,7 @@ function PostCard({ post, imageUrl, eager, imageControls, activity, comments, pe
           </button>
         </div>
         <h3>{post.title}</h3>
-        {post.caption && <p>{post.caption}</p>}
+        {post.caption && <p className="post-caption">{post.caption}</p>}
         {reactionError && <p role="status" className="community-error">{reactionError}</p>}
         <button type="button" className="text-link comments-link" aria-haspopup="dialog" aria-controls={commentsState !== 'idle' ? commentsId : undefined} onClick={openComments}>
           {activity.comments ? `Xem ${activity.comments} bình luận` : 'Viết bình luận đầu tiên'}

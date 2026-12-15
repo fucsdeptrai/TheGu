@@ -66,12 +66,13 @@ export async function runHostedCloudflare(owner: string, id: string) {
     for (let index = 0; index < pending.length; index += 2) {
       await Promise.all(pending.slice(index, index + 2).map(async slot => {
         const product = shoes.find(shoe => shoe.id === slot.shoeId);
-        const reference = outfit || slot.shoeId === customShoeId ? referenceBytes : product && join(publicDir, shoeImage(product.id));
+        const productReference = product && join(publicDir, shoeImage(product.id));
+        const reference = outfit || slot.shoeId === customShoeId ? referenceBytes : productReference;
         try {
-          if (!reference) throw new Error('Missing reference');
+          if (!reference || (outfit && !productReference)) throw new Error('Missing reference');
           const image = await generateCloudflareTryOn({
             accountId: account, apiToken: token, model: '@cf/black-forest-labs/flux-2-klein-' + model,
-            portrait, shoe: { id: slot.shoeId, name: product ? 'Gót Mộc ' + product.name : 'uploaded footwear', reference },
+            portrait, shoe: { id: slot.shoeId, name: product ? 'Gót Mộc ' + product.name : 'uploaded footwear', reference, productReference },
             profile: !outfit && slot.shoeId === 're-play' ? join(publicDir, 'got-moc/kham-pha/re-play-net-ve-go.webp') : null,
             kind: job.kind, priorities, note, signal: AbortSignal.timeout(65_000),
           });

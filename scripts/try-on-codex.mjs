@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
-import { copyFile, mkdir, readdir, rm, stat } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { setTimeout as delay } from 'node:timers/promises';
 import sharp from 'sharp';
 import { jobIdPattern } from '../app/thu-guoc/contracts.ts';
 import { footwearOnly, outfitTryOnInstructions, tryOnPriorityInstructions } from './try-on-prompt.mjs';
@@ -74,40 +75,62 @@ export async function renderTryOn({ codexBin, codexHome, dir, shoe, kind, priori
       if (event.type === 'turn.completed') turnCompleted = true;
     });
 
+    let finished = false;
     let killTimer;
-    const stop = () => {
-      child.kill('SIGTERM');
-      killTimer ??= setTimeout(() => child.kill('SIGKILL'), 3000);
-    };
-    signal.addEventListener('abort', stop, { once: true });
-    if (signal.aborted) stop();
-    const exit = await new Promise(resolve => {
+    const closed = new Promise(resolve => {
       child.once('error', () => resolve(null));
       child.once('close', resolve);
-    });
-    clearTimeout(killTimer);
-    signal.removeEventListener('abort', stop);
-    lines.close();
+    }).finally(() => { finished = true; });
+    const stop = () => {
+      if (finished || killTimer) return;
+      child.kill('SIGTERM');
+      killTimer = setTimeout(() => child.kill('SIGKILL'), 3000);
+    };
 
-    if (!threadId) throw new CodexImageError('missing thread');
-    const artifactDir = join(codexHome, 'generated_images', threadId);
-    const entries = await readdir(artifactDir, { withFileTypes: true }).catch(error => {
-      if (error.code !== 'ENOENT') throw error;
-      return [];
-    });
-    const artifacts = entries
-      .filter(file => file.isFile() && file.name.endsWith('.png'));
-    if (!artifacts.length) throw new CodexImageError(exit === 0 && turnCompleted ? 'missing image' : 'session failed');
+    async function collectImage() {
+      if (!threadId) return false;
+      const artifactDir = join(codexHome, 'generated_images', threadId);
+      const entries = await readdir(artifactDir, { withFileTypes: true }).catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+        return [];
+      });
+      const artifacts = entries.filter(file => file.isFile() && file.name.endsWith('.png'));
+      if (!artifacts.length) return false;
 
-    const paths = await Promise.all(artifacts.map(async file => {
-      const path = join(artifactDir, file.name);
-      return { path, time: (await stat(path)).mtimeMs };
-    }));
-    paths.sort((first, second) => second.time - first.time);
+      const paths = await Promise.all(artifacts.map(async file => {
+        const path = join(artifactDir, file.name);
+        return { path, time: (await stat(path)).mtimeMs };
+      }));
+      paths.sort((first, second) => second.time - first.time);
 
-    const output = join(dir, `${shoe.id}.webp`);
-    await sharp(paths[0].path, { limitInputPixels: 25_000_000 })
-      .webp({ quality: 90 }).toFile(output);
+      // A PNG can appear before Codex has finished writing it.
+      const image = await sharp(paths[0].path, { limitInputPixels: 25_000_000 })
+        .webp({ quality: 90 }).toBuffer().catch(error => {
+          if (finished) throw error;
+          return null;
+        });
+      if (!image) return false;
+      await writeFile(join(dir, `${shoe.id}.webp`), image, { mode: 0o600 });
+      return true;
+    }
+
+    signal.addEventListener('abort', stop, { once: true });
+    if (signal.aborted) stop();
+    try {
+      while (!finished && !signal.aborted) {
+        if (await collectImage()) return;
+        await Promise.race([closed, delay(500, undefined, { ref: false })]);
+      }
+      const exit = await closed;
+      if (!threadId) throw new CodexImageError('missing thread');
+      if (!await collectImage()) throw new CodexImageError(exit === 0 && turnCompleted ? 'missing image' : 'session failed');
+    } finally {
+      stop();
+      await closed;
+      clearTimeout(killTimer);
+      signal.removeEventListener('abort', stop);
+      lines.close();
+    }
   } finally {
     try {
       await discardCodexImages(codexHome, threadId);

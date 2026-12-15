@@ -4,8 +4,10 @@ import Link from 'next/link';
 import { Bell } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { gotMocUrl, samplePosts, temperamentQuizUrl } from './catalog';
-import { markQuizInviteRead } from './dang-nhap/actions';
 import type { CommunityInbox, CommunityNotice } from './community-contracts';
+import { markQuizInviteRead } from './dang-nhap/actions';
+import type { TryOnJob } from './thu-guoc/contracts';
+import { jobNoticeEvent, jobNoticePrefix, readJobNotices, removeJobNotice, saveJobNotice } from './thu-guoc/job-notices';
 
 type Notice = { id: string; title: string; description: string; href: string; external?: boolean };
 
@@ -41,8 +43,9 @@ const noticeActions = {
 };
 const dateFormat = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
 
-export function Notifications({ quizInviteId, signedIn }: { quizInviteId?: string; signedIn: boolean }) {
-  const notices = useMemo<Notice[]>(() => quizInviteId ? [
+export function Notifications({ quizInviteId, signedIn, noticeScope }: { quizInviteId?: string; signedIn: boolean; noticeScope: string }) {
+  const [jobNotices, setJobNotices] = useState<Notice[]>([]);
+  const siteNotices = useMemo<Notice[]>(() => quizInviteId ? [
     {
       id: `trac-nghiem-khi-chat-${quizInviteId}`,
       title: 'Mời bạn làm trắc nghiệm tính cách',
@@ -52,6 +55,7 @@ export function Notifications({ quizInviteId, signedIn }: { quizInviteId?: strin
     },
     ...publicNotices,
   ] : publicNotices, [quizInviteId]);
+  const notices = useMemo(() => [...jobNotices, ...siteNotices], [jobNotices, siteNotices]);
   const panel = useRef<HTMLElement>(null);
   const [readIds, setReadIds] = useState<Set<string> | null>(null);
   const [inbox, setInbox] = useState<CommunityInbox | null>(null);
@@ -103,6 +107,58 @@ export function Notifications({ quizInviteId, signedIn }: { quizInviteId?: strin
       popover?.removeEventListener('toggle', refreshOnOpen);
     };
   }, [signedIn, refreshInbox]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let checking = false;
+
+    function syncJobNotices() {
+      const tracked = readJobNotices(noticeScope);
+      setJobNotices(tracked.flatMap(({ id, title, description, href }) => title && description ? [{
+        id: `try-on:${noticeScope}:${id}`, title, description, href,
+      }] : []));
+      return tracked;
+    }
+
+    async function checkJobs() {
+      const tracked = syncJobNotices();
+      if (checking || document.hidden) return;
+      checking = true;
+      try {
+        for (const { id, href, title } of tracked) {
+          if (title || controller.signal.aborted) continue;
+          try {
+            const response = await fetch(`/api/thu-guoc/${id}`, { signal: controller.signal });
+            if (response.status === 404) removeJobNotice(noticeScope, id);
+            if (!response.ok) continue;
+            const job: TryOnJob = await response.json();
+            if (!controller.signal.aborted && job.status === 'done') saveJobNotice(noticeScope, id, href, job);
+          } catch {
+            // The next check can retry when the service is available.
+          }
+        }
+      } finally {
+        checking = false;
+      }
+    }
+
+    function onStorage(event: StorageEvent) {
+      if (event.key === null || event.key.startsWith(jobNoticePrefix(noticeScope))) syncJobNotices();
+    }
+
+    void checkJobs();
+    const timer = window.setInterval(checkJobs, 30_000);
+    window.addEventListener(jobNoticeEvent, syncJobNotices);
+    window.addEventListener('storage', onStorage);
+    document.addEventListener('visibilitychange', checkJobs);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener(jobNoticeEvent, syncJobNotices);
+      window.removeEventListener('storage', onStorage);
+      document.removeEventListener('visibilitychange', checkJobs);
+    };
+  }, [noticeScope]);
 
   useEffect(() => {
     function syncReadIds() {
@@ -201,7 +257,7 @@ export function Notifications({ quizInviteId, signedIn }: { quizInviteId?: strin
             const unread = readIds !== null && !readIds.has(notice.id);
             return (
               <li key={notice.id}>
-                <Link className="notification-entry" href={notice.href} data-unread={unread || undefined}
+                <Link className="notification-entry" href={notice.href} prefetch={false} data-unread={unread || undefined}
                   target={notice.external ? '_blank' : undefined} rel={notice.external ? 'noreferrer' : undefined}
                   aria-label={unread ? `${notice.title}. ${notice.description} · Chưa đọc` : undefined}
                   onClick={() => {

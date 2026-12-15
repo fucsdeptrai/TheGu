@@ -1,4 +1,5 @@
 import { createAuthClient } from './server';
+import { isTryOnLocalDevRequest, tryOnLocalOwner } from '../thu-guoc/server';
 
 const adminEmails = new Set([
   'nbkfucs@gmail.com',
@@ -7,6 +8,15 @@ const adminEmails = new Set([
 
 export function isAdminEmail(email?: string) {
   return Boolean(email && adminEmails.has(email.toLowerCase()));
+}
+
+export async function getDevAdminMode() {
+  if (!await isTryOnLocalDevRequest()) return null;
+  const url = URL.parse(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '');
+  if (process.env.VERCEL !== '1' && url && ['http:', 'https:'].includes(url.protocol) &&
+      ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
+      (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY)) return 'supabase';
+  return await tryOnLocalOwner() ? 'worker' : null;
 }
 
 export async function getAdminUser() {

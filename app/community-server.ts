@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createAuthClient } from './auth/server';
 import { createServiceClient } from './auth/service';
 import { samplePosts } from './catalog';
-import { commentLimit, communityAuthorName, communityBodyLimit, type CommunityAction } from './community-contracts';
+import { captionLimit, commentLimit, communityAuthorName, communityBodyLimit, type CommunityAction } from './community-contracts';
 import { communityImageBucket as bucket, discoverImageColor, postObject } from './discover-images.mjs';
 import { jobIdPattern, type ExplorePosts, type TryOnShoeId } from './thu-guoc/contracts';
 import { tryOnError, tryOnSameOrigin } from './thu-guoc/server';
@@ -39,9 +39,9 @@ function parseAction(body: Record<string, unknown> | null): CommunityAction | nu
   return null;
 }
 
-async function readRequest(request: Request): Promise<Record<string, unknown> | Response | null> {
+async function readRequest(request: Request, errorCode = 'invalid_action'): Promise<Record<string, unknown> | Response | null> {
   if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json' || !request.body) {
-    return tryOnError('invalid_action', 400);
+    return tryOnError(errorCode, 400);
   }
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -53,7 +53,7 @@ async function readRequest(request: Request): Promise<Record<string, unknown> | 
       size += value.length;
       if (size > communityBodyLimit) {
         await reader.cancel();
-        return tryOnError('invalid_action', 413);
+        return tryOnError(errorCode, 413);
       }
       chunks.push(value);
     }
@@ -134,7 +134,19 @@ export async function hideExplorePost(id: string) {
   return !data.jobId || !(await removePostImage(db, data.jobId, data.shoeId)).error;
 }
 
-type PostSource = { jobId: string; shoeId: TryOnShoeId; owner: string; title: string; authorName: string };
+export async function readExploreCaption(request: Request): Promise<string | null | Response> {
+  if (!request.body) return null;
+  const body = await readRequest(request, 'invalid_caption');
+  if (body instanceof Response) return body;
+  if (!body || (body.caption !== undefined && typeof body.caption !== 'string')) {
+    return tryOnError('invalid_caption', 400);
+  }
+  const caption = typeof body.caption === 'string' ? body.caption.trim() : '';
+  if (caption.length > captionLimit || caption.includes('\0')) return tryOnError('invalid_caption', 400);
+  return caption || null;
+}
+
+type PostSource = { jobId: string; shoeId: TryOnShoeId; owner: string; title: string; authorName: string; caption: string | null };
 
 export async function publishExplorePost(source: PostSource, download: () => Promise<Response>) {
   const db = createServiceClient();
@@ -162,7 +174,7 @@ export async function publishExplorePost(source: PostSource, download: () => Pro
   });
   if (uploadError) return unavailable();
   const { error } = await db.from('community_posts').upsert({
-    id: randomUUID(), job_id: jobId, shoe_id: shoeId, owner, title: source.title, author_name: source.authorName, image_color: imageColor,
+    id: randomUUID(), job_id: jobId, shoe_id: shoeId, owner, title: source.title, author_name: source.authorName, image_color: imageColor, caption: source.caption,
   }, { onConflict: 'job_id,shoe_id', ignoreDuplicates: true });
   if (error) return unavailable();
 

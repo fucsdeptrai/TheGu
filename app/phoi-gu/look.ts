@@ -3,7 +3,23 @@ import { bodies, pieces, scenes, type Body, type WardrobePhoto } from './wardrob
 
 export type Outfit = { top: WardrobePhoto | null; bottom: WardrobePhoto | null };
 export type StudioLook = { body: Body; scene: WardrobePhoto; outfit: Outfit; shoe: Shoe };
-export const sceneFraming = { zoom: 1.2, verticalFocus: .58, modelScale: .8 };
+export const sceneFraming = {
+  zoom: 1.25,
+  verticalFocus: .58,
+  modelScale: .8,
+  scenes: {
+    office: { zoom: 1.42, verticalFocus: .58 },
+    classroom: { zoom: 1.5, verticalFocus: .58 },
+    park: { zoom: 1.4, verticalFocus: .58 },
+    room: { zoom: 1.38, verticalFocus: .58 },
+    'brick-street': { zoom: 1.48, verticalFocus: .58 },
+    'sunny-street': { zoom: 1.48, verticalFocus: .58 },
+  },
+};
+
+export function sceneFramingFor(sceneId: string) {
+  return { ...sceneFraming, ...sceneFraming.scenes[sceneId as keyof typeof sceneFraming.scenes] };
+}
 
 export function lookKey({ body, scene, outfit, shoe }: StudioLook) {
   return [body.id, scene.id, outfit.top?.id, outfit.bottom?.id, shoe.id].join(',');

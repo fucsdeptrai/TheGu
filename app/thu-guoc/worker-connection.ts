@@ -1,4 +1,9 @@
 import { cache } from 'react';
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { getAuthConfig } from '../auth/config';
 import { createServiceClient } from '../auth/service';
 
 export type WorkerConnection = { origin: string; token: string };
@@ -35,11 +40,52 @@ function environmentConnection(): WorkerConnection | null {
     ? { origin: `http://127.0.0.1:${port}`, token } : null;
 }
 
+export function localWorkerOrigin(value: string) {
+  if (!/^http:\/\/(?:127\.0\.0\.1|localhost):\d{1,5}\/?$/.test(value)) return null;
+  const url = URL.parse(value);
+  if (!url || url.port === '0') return null;
+  return `http://127.0.0.1:${url.port || '80'}`;
+}
+
+function localConnectionFile() {
+  return join(process.env.TRY_ON_DATA_DIR || join(homedir(), '.the-gu', 'try-on'), 'dev-worker-connection.json');
+}
+
+export async function getLocalWorkerConnection(): Promise<WorkerConnection | null> {
+  try {
+    const saved = JSON.parse(await readFile(localConnectionFile(), 'utf8'));
+    const origin = typeof saved?.origin === 'string' ? localWorkerOrigin(saved.origin) : null;
+    if (origin && typeof saved.token === 'string' && validWorkerToken(saved.token)) return { origin, token: saved.token };
+  } catch {
+    // Fall back to the environment before a local connection has been saved.
+  }
+  const connection = environmentConnection();
+  return connection?.origin.startsWith('http://127.0.0.1:') ? connection : null;
+}
+
+export async function storeLocalWorkerConnection(connection: WorkerConnection) {
+  const file = localConnectionFile();
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  try {
+    await mkdir(dirname(file), { recursive: true, mode: 0o700 });
+    await writeFile(temporary, JSON.stringify(connection), { mode: 0o600 });
+    await rename(temporary, file);
+    return true;
+  } catch {
+    await rm(temporary, { force: true }).catch(() => undefined);
+    return false;
+  }
+}
+
 export const getWorkerConnection = cache(async (): Promise<{ connection: WorkerConnection | null; storage: WorkerStorage }> => {
   const fallback = environmentConnection();
   try {
     const db = createServiceClient();
-    if (!db) return { connection: fallback, storage: 'unconfigured' };
+    if (!db) {
+      const local = process.env.NODE_ENV === 'development' && process.env.TRY_ON_LOCAL_MODE === 'true' &&
+        !getAuthConfig() && !process.env.TRY_ON_WORKER_URL && process.env.VERCEL !== '1';
+      return { connection: local ? await getLocalWorkerConnection() : fallback, storage: 'unconfigured' };
+    }
     const { data, error } = await db.from(table).select('origin, token').eq('id', 1)
       .abortSignal(AbortSignal.timeout(5_000)).maybeSingle();
     if (error) return { connection: fallback, storage: 'unavailable' };

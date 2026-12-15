@@ -3,8 +3,8 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getAuthConfig } from '../auth/config';
-import { outfitReturnCookie, tryOnReturnKey, tryOnReturnQuery } from '../auth/outfit-return';
-import { googleSignInCookiePath, googleSignInStartedCookie } from '../auth/quiz-invite';
+import { outfitReturnCookie, tryOnReturnKey, tryOnReturnQuery, tryOnReturnUrl } from '../auth/outfit-return';
+import { googleSignInCookiePath } from '../auth/quiz-invite';
 import { createAuthClient } from '../auth/server';
 
 export async function continueWithGoogle(form?: FormData) {
@@ -28,9 +28,19 @@ export async function continueWithGoogle(form?: FormData) {
     sameSite: 'lax' as const,
     maxAge: 30 * 60,
   };
-  jar.set(googleSignInStartedCookie, String(Date.now()), options);
   jar.set(outfitReturnCookie, returnKey ?? '', { ...options, httpOnly: true, maxAge: returnKey ? options.maxAge : 0 });
   redirect(data.url);
+}
+
+export async function signInWithGoogleToken(token: string, nonce: string, form: FormData) {
+  const client = await createAuthClient();
+  if (!client || !process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || !token || !nonce) return false;
+
+  const { error } = await client.auth.signInWithIdToken({ provider: 'google', token, nonce });
+  if (error) return false;
+
+  const returnKey = tryOnReturnKey(form.get('phoi'), form.get('tu'));
+  redirect(returnKey ? tryOnReturnUrl(returnKey) : '/');
 }
 
 export async function markQuizInviteRead(userId: string) {

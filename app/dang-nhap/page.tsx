@@ -6,6 +6,7 @@ import { getAuthConfig } from '../auth/config';
 import { tryOnReturnKey, tryOnReturnQuery, tryOnReturnUrl } from '../auth/outfit-return';
 import { getAuthUser } from '../auth/server';
 import { continueWithGoogle, signOut } from './actions';
+import { GoogleSignIn } from './google-sign-in';
 import { AvatarEditor } from './avatar-editor';
 
 export const metadata: Metadata = { title: 'Tài khoản' };
@@ -15,6 +16,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const returnKey = tryOnReturnKey(phoi, tu);
   const returnQuery = tryOnReturnQuery(returnKey);
   const configured = Boolean(getAuthConfig());
+  const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
   const admin = isAdminEmail(user?.email) ? await getAdminUser() : null;
 
   return (
@@ -41,12 +43,12 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           ) : (
             <>
               <p>Dùng tài khoản Google để đăng nhập hoặc tạo tài khoản The Gu.</p>
-              <form action={continueWithGoogle}>
+              {configured && googleClientId ? <GoogleSignIn clientId={googleClientId} returnQuery={returnQuery} /> : <form action={continueWithGoogle}>
                 {Object.entries(returnQuery).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
                 <button className="google-button" type="submit" disabled={!configured}>
                   <img src="/got-moc/google.svg" alt="" width={18} height={18} /> Tiếp tục với Google
                 </button>
-              </form>
+              </form>}
               {!configured && <p className="panel-note">Đăng nhập Google đang chờ cấu hình trên môi trường này.</p>}
               {configured && loi && <p className="feedback" role="alert">Đăng nhập Google chưa hoàn tất. Bạn có thể thử lại.</p>}
             </>

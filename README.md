@@ -49,7 +49,11 @@ Thêm tài khoản quản trị qua biến môi trường phía máy chủ `ADDI
 
 Cấu hình tạo ảnh trên Vercel lưu trong Supabase. `TRY_ON_ENABLED` đặt trạng thái mặc định trước lần lưu đầu tiên. Trình duyệt giảm dung lượng ảnh lớn trước khi gửi để phù hợp với giới hạn request của Vercel.
 
-Ở chế độ dev độc lập với Supabase, web gọi worker trên `127.0.0.1`.
+Khi chạy `npm run dev` ở chế độ độc lập với Supabase (`TRY_ON_LOCAL_MODE=true`), mở **Quản trị** trên thanh đầu trang để chỉnh cấu hình Thử guốc AI và kiểm tra kết nối worker trên `127.0.0.1`. URL và token lưu qua mục **Kết nối worker** chỉ dùng trong chế độ dev này. Trước lần lưu đầu tiên, web đọc kết nối từ biến môi trường.
+
+Nếu worker dùng Cloudflare, chọn FLUX.2 Klein 4B hoặc 9B trong **Quản trị → Cloudflare Workers AI**. Model đã lưu được dùng cho lượt thử mới. Trước lần lưu đầu tiên, model lấy từ `TRY_ON_CLOUDFLARE_MODEL` của worker.
+
+Để dùng đầy đủ Quản trị trong dev, chạy Supabase local với các migration của dự án, đặt `NEXT_PUBLIC_SUPABASE_URL` và `SUPABASE_SECRET_KEY` theo stack local rồi khởi động lại Next.js. Giữ `TRY_ON_LOCAL_MODE=true`. Quản trị qua dev local có thể chỉnh Cloudflare, cấu hình tạo ảnh và quản lý bài viết trong cơ sở dữ liệu local.
 
 ### Ảnh Khám phá qua Cloudflare R2
 

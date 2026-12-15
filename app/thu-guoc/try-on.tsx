@@ -615,12 +615,12 @@ function PhotoCapture({ action, label, preview, locked, acceptPaste, settings: l
       {camera === 'closed' ? (
         <div className={preview ? 'try-on-photo' : 'upload-area'}>
           {preview && (
-            <div className="uploaded-preview">
-              <img key={preview.url} src={preview.url} alt={`${label} đã chọn`} decoding="async" onLoad={() => onLoad(preview.url)} onError={() => {
+            <div key={preview.url} className="uploaded-preview">
+              <img src={preview.url} alt={`${label} đã chọn`} decoding="async" onLoad={() => onLoad(preview.url)} onError={() => {
                 onChange(null);
                 setCameraError(submitErrorMessage(settings, 'invalid_photo'));
               }} />
-              {preview.loaded && <PhotoZoom key={preview.url} src={preview.url} alt={`${label} đã chọn`} />}
+              {preview.loaded && <PhotoZoom src={preview.url} alt={`${label} đã chọn`} />}
             </div>
           )}
           <div className="panel-actions try-on-photo-actions">

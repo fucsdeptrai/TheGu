@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
-import { UserRound } from 'lucide-react';
+import { Github, Settings2, UserRound } from 'lucide-react';
+import { getDevAdminMode } from './auth/admin';
 import { getAuthUser } from './auth/server';
 import { AvatarPortrait } from './avatar-portrait';
 import { gotMocUrl, temperamentQuizUrl } from './catalog';
@@ -27,7 +28,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { viewportFit: 'cover' };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const user = await getAuthUser();
+  const [user, devAdmin] = await Promise.all([getAuthUser(), getDevAdminMode()]);
 
   return (
     <html lang="vi">
@@ -49,12 +50,16 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           )}
           actions={(
             <div className="header-actions">
-              <Notifications key={user?.id ?? 'guest'} quizInviteId={user?.quizInviteId} signedIn={Boolean(user)} />
-              <Link className="header-account" href="/dang-nhap" aria-label={user ? 'Tài khoản' : undefined}>
+              <Notifications key={user?.id ?? 'guest'} quizInviteId={user?.quizInviteId} signedIn={Boolean(user)} noticeScope={user?.id ?? 'guest'} />
+              {devAdmin ? (
+                <Link className="header-account" href="/quan-tri">
+                  <Settings2 size={16} aria-hidden="true" /> Quản trị
+                </Link>
+              ) : <Link className="header-account" href="/dang-nhap" aria-label={user ? 'Tài khoản' : undefined}>
                 {user ? (
                   <AvatarPortrait className="header-avatar" initial={user.avatarInitial} src={user.avatarUrl} />
                 ) : <><UserRound size={16} aria-hidden="true" /> Đăng nhập</>}
-              </Link>
+              </Link>}
             </div>
           )}
         >
@@ -63,8 +68,14 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <footer className="site-footer">
           <div className="wrap footer-inner">
             <span>The Gu</span>
-            <a href={gotMocUrl}>Gót Mộc Việt Nam</a>
-            <a href={temperamentQuizUrl}>Trắc nghiệm tính cách</a>
+            <div className="footer-links">
+              <a href={gotMocUrl}>Gót Mộc Việt Nam</a>
+              <a href={temperamentQuizUrl}>Trắc nghiệm tính cách</a>
+              <a href="https://github.com/fucsdeptrai/TheGu">
+                <Github size={16} aria-hidden="true" />
+                Mã nguồn
+              </a>
+            </div>
           </div>
         </footer>
       </body>

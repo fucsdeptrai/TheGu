@@ -3,9 +3,63 @@
 import { useActionState, useState } from 'react';
 import { Save, Trash2 } from 'lucide-react';
 import { maxPhotoLimitMb, photoFormatLabels, type TryOnSettings } from '../thu-guoc/contracts';
-import { cloudflareModels, type CloudflareModel } from '../thu-guoc/cloudflare-models';
-import { deleteExplorePost, saveCloudflareConfig, saveTryOnSettings } from './actions';
+import { cloudflareModelPath, cloudflareModels, type CloudflareModel } from '../thu-guoc/cloudflare-models';
+import { deleteExplorePost, saveCloudflareConfig, saveLocalWorker, saveLocalWorkerModel, saveTryOnSettings } from './actions';
 import styles from './admin.module.css';
+
+export function LocalWorkerForm({ origin }: { origin: string }) {
+  const [state, action, pending] = useActionState(saveLocalWorker, {});
+
+  return (
+    <form className={styles.settingsForm} action={action}>
+      <fieldset className={styles.fields} disabled={pending}>
+        <label className={styles.connectionField}>
+          <span>URL worker</span>
+          <input type="url" name="origin" required defaultValue={origin} placeholder="http://127.0.0.1:3011" autoComplete="off" />
+        </label>
+        <label className={styles.connectionField}>
+          <span>Token worker</span>
+          <input type="password" name="token" autoComplete="new-password" minLength={32} maxLength={256}
+            aria-describedby="local-worker-token-help" />
+        </label>
+        <p id="local-worker-token-help" className="panel-note">Có thể để trống token khi giữ nguyên URL.</p>
+      </fieldset>
+      <div className="panel-actions">
+        <button className="button" disabled={pending}>
+          <Save size={17} aria-hidden="true" /> {pending ? 'Đang kiểm tra…' : 'Kiểm tra và lưu'}
+        </button>
+        {state.success && <p className="panel-note" role="status">{state.success}</p>}
+      </div>
+      {state.error && <p className="feedback" role="alert">{state.error}</p>}
+    </form>
+  );
+}
+
+export function LocalWorkerModelForm({ model }: { model: string }) {
+  const [state, action, pending] = useActionState(saveLocalWorkerModel, {});
+  const [selectedModel, setSelectedModel] = useState(() =>
+    (Object.keys(cloudflareModels) as CloudflareModel[]).find(id => cloudflareModelPath(id) === model) ?? '');
+
+  return (
+    <form className={styles.settingsForm} action={action}>
+      <label className={styles.connectionField}>
+        <span>Model tạo ảnh</span>
+        <select name="model" required disabled={pending} value={selectedModel}
+          onChange={event => setSelectedModel(event.target.value as CloudflareModel)}>
+          {!selectedModel && <option value="" disabled>{model} (đang dùng)</option>}
+          {Object.entries(cloudflareModels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select>
+      </label>
+      <div className="panel-actions">
+        <button className="button" disabled={pending || !selectedModel}>
+          <Save size={17} aria-hidden="true" /> {pending ? 'Đang lưu…' : 'Lưu model'}
+        </button>
+        {state.success && <p className="panel-note" role="status">{state.success}</p>}
+      </div>
+      {state.error && <p className="feedback" role="alert">{state.error}</p>}
+    </form>
+  );
+}
 
 export function CloudflareForm({ account, model }: { account: string; model: CloudflareModel | null }) {
   const [state, action, pending] = useActionState(saveCloudflareConfig, {});
