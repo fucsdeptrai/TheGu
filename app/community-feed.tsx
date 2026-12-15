@@ -88,9 +88,18 @@ export function CommunityFeed({ feed, imageUrls, commentAuthor, communityConfigu
   const linkedPostId = allPosts.find(post => post.id === search.get('bai'))?.id;
   const linkedComment = search.get('binh-luan');
   const selectedPostId = linkedPostId ?? previewPostId;
-  const posts = allPosts
+  let posts = allPosts
     .filter(post => linkedPostId || filter === 'Tất cả' || (post.shoe?.collection ?? (post.published ? 'Custom' : undefined)) === filter)
     .sort((first, second) => Date.parse(second.date) - Date.parse(first.date));
+
+  if (filter === 'Tất cả' || linkedPostId) {
+    const lookbookPosts = posts.filter(post => post.lookbookName);
+    const otherSamples = posts.filter(post => !post.published && !post.lookbookName);
+    const alternatingSamples = Array.from({ length: Math.max(lookbookPosts.length, otherSamples.length) },
+      (_, index) => [lookbookPosts[index], otherSamples[index]]).flat().filter(Boolean);
+    let sampleIndex = 0;
+    posts = posts.map(post => post.published ? post : alternatingSamples[sampleIndex++]);
+  }
   const selectedIndex = posts.findIndex(post => post.id === selectedPostId);
   const selectedPost = posts[selectedIndex];
 
